@@ -6,7 +6,6 @@ import sys
 from pathlib import Path
 from typing import Any
 
-
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills" / "decision-review"
 RUN_SCRIPT = SKILL / "run.py"
@@ -14,12 +13,7 @@ SPEC_SCRIPT = SKILL / "spec.py"
 
 
 def run_spec(kind: str, source: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, "-I", str(SPEC_SCRIPT), kind, str(source)],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
+    return subprocess.run([sys.executable, "-I", str(SPEC_SCRIPT), kind, str(source)], check=False, capture_output=True, text=True)
 
 
 def make_fake_foundation(directory: Path) -> Path:
@@ -27,70 +21,63 @@ def make_fake_foundation(directory: Path) -> Path:
     executable.write_text(
         "#!/usr/bin/env python3\n"
         "import json, os, pathlib, sys\n"
-        "pathlib.Path(os.environ['FAKE_CAPTURE']).write_text(json.dumps({'args':sys.argv[1:], 'spec':sys.stdin.read()}))\n"
-        "sys.stdout.write(os.environ.get('FAKE_STDOUT', ''))\n"
-        "sys.stderr.write(os.environ.get('FAKE_STDERR', ''))\n"
-        "sys.exit(int(os.environ.get('FAKE_EXIT', '0')))\n",
+        "payload=json.loads(sys.stdin.read())\n"
+        "path=pathlib.Path(os.environ['FAKE_CAPTURE'])\n"
+        "with path.open('a', encoding='utf-8') as f: f.write(json.dumps(payload, ensure_ascii=False)+'\\n')\n"
+        "provider=sys.argv[sys.argv.index('--provider')+1]\n"
+        "answers={} if provider in ('typesafe','microsoft') else []\n"
+        "for q in payload['questions']:\n"
+        " name=q['name']; kind=q['type']\n"
+        " if os.environ.get('FAKE_PARTIAL') and name.endswith('_location'): continue\n"
+        " if kind=='predicate': a={'type':'noul','noul':0.0} if provider in ('typesafe','microsoft') else {'name':name,'type':'predicate','probability':0.0}\n"
+        " else:\n"
+        "  ids=[c['value'] for c in q['choices']]; selected=ids[0]\n"
+        "  a={'type':'choice','choice':selected,'confidence':1.0,'probabilities':{x:(1.0 if x==selected else 0.0) for x in ids}} if provider in ('typesafe','microsoft') else {'name':name,'type':'choice','choice':selected,'probabilities':[{'value':x,'probability':(1.0 if x==selected else 0.0)} for x in ids]}\n"
+        " if isinstance(answers,dict): answers[name]=a\n"
+        " else: answers.append(a)\n"
+        "mode=os.environ.get('FAKE_MODE','')\n"
+        "if mode=='duplicate_answer' and isinstance(answers,list): answers.append(answers[0].copy())\n"
+        "if mode=='duplicate_probability' and isinstance(answers,list):\n"
+        " a=next(x for x in answers if x['type']=='choice'); a['probabilities'].append(a['probabilities'][0].copy())\n"
+        "if mode=='invalid_probability':\n"
+        " a=next(x for x in answers if x['type']=='predicate'); a['probability']=1.2\n"
+        "if mode=='unknown_metadata': answers.append({'name':'metadata','type':'metadata','value':'ignored'})\n"
+        "print('not json' if mode=='malformed_json' else json.dumps({'answers':answers,'metadata':{'ignored':True}}, ensure_ascii=False))\n"
+        "sys.exit(int(os.environ.get('FAKE_EXIT','0')))\n",
         encoding="utf-8",
     )
     executable.chmod(0o755)
     return executable
 
 
-def run_review(
-    tmp_path: Path,
-    provider: str,
-    response: object,
-    *,
-    exit_code: int = 0,
-    stdout: str | None = None,
-) -> tuple[subprocess.CompletedProcess[str], dict[str, object]]:
+def run_review(tmp_path: Path, provider: str, text: str, *, partial: bool = False, exit_code: int = 0, mode: str = "") -> tuple[subprocess.CompletedProcess[str], list[dict[str, Any]]]:
+    tmp_path.mkdir(parents=True, exist_ok=True)
     bin_dir = tmp_path / "bin"
-    bin_dir.mkdir(parents=True, exist_ok=True)
+    bin_dir.mkdir()
     make_fake_foundation(bin_dir)
-    source = tmp_path / "input.txt"
-    source.write_text("diff and relevant source", encoding="utf-8")
-    capture = tmp_path / "capture.json"
-    env = {
-        **os.environ,
-        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
-        "FAKE_CAPTURE": str(capture),
-        "FAKE_STDOUT": json.dumps(response) if stdout is None else stdout,
-        "FAKE_EXIT": str(exit_code),
-    }
-    result = subprocess.run(
-        [sys.executable, "-I", str(RUN_SCRIPT), provider, str(source)],
-        env=env,
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    return result, json.loads(capture.read_text(encoding="utf-8"))
+    source = tmp_path / "input.src"
+    source.write_text(text, encoding="utf-8")
+    capture = tmp_path / "capture.jsonl"
+    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_CAPTURE": str(capture), "FAKE_PARTIAL": "1" if partial else "", "FAKE_EXIT": str(exit_code), "FAKE_MODE": mode, "TMPDIR": str(tmp_path)}
+    result = subprocess.run([sys.executable, "-I", str(RUN_SCRIPT), provider, str(source)], env=env, check=False, capture_output=True, text=True)
+    captured = [json.loads(line) for line in capture.read_text(encoding="utf-8").splitlines()] if capture.exists() else []
+    return result, captured
 
 
-def questions() -> list[dict[str, Any]]:
-    return json.loads((SKILL / "questions.json").read_text(encoding="utf-8"))["dev"]
+def test_existing_spec_command_remains_supported(tmp_path: Path) -> None:
+    source = tmp_path / "source.txt"
+    source.write_text("code", encoding="utf-8")
+    result = run_spec("dev", source)
+    assert result.returncode == 0
+    payload = json.loads(result.stdout)
+    assert payload["input"] == "code"
+    assert all(q["type"] == "predicate" for q in payload["questions"])
 
 
-def provider_response(provider: str, names: list[str]) -> dict[str, Any]:
-    if provider in {"typesafe", "microsoft"}:
-        return {"answers": {name: {"noul": 0.01 * (index + 1)} for index, name in enumerate(names)}}
-    return {
-        "answers": [
-            {"name": name, "type": "predicate", "probability": 0.01 * (index + 1)}
-            for index, name in enumerate(names)
-        ]
-    }
-
-
-def test_questions_only_contain_dev_and_build_spec(tmp_path: Path) -> None:
+def test_dev_question_set_keeps_all_six_predicates_and_instructions() -> None:
     question_sets = json.loads((SKILL / "questions.json").read_text(encoding="utf-8"))
-    source = tmp_path / "input.txt"
-    source.write_text("diff and relevant source", encoding="utf-8")
-
     assert set(question_sets) == {"dev"}
-    names = {question["name"] for question in question_sets["dev"]}
-    assert names == {
+    assert {question["name"] for question in question_sets["dev"]} == {
         "effects_mixed_with_decisions",
         "implicit_or_invalid_states",
         "expected_failure_hidden",
@@ -98,151 +85,156 @@ def test_questions_only_contain_dev_and_build_spec(tmp_path: Path) -> None:
         "function_has_multiple_responsibilities",
         "shared_mutable_state",
     }
-    assert "純粋" in next(
-        question["instructions"]
-        for question in question_sets["dev"]
-        if question["name"] == "shared_mutable_state"
-    )
-
-    result = run_spec("dev", source)
-
-    assert result.returncode == 0
-    assert json.loads(result.stdout) == {
-        "input": "diff and relevant source",
-        "questions": question_sets["dev"],
-    }
-    assert all(question["type"] == "predicate" for question in question_sets["dev"])
+    shared_state = next(question for question in question_sets["dev"] if question["name"] == "shared_mutable_state")
+    assert "純粋" in shared_state["instructions"]
 
 
-def test_review_prints_all_raw_probabilities_for_each_provider(tmp_path: Path) -> None:
-    names = [question["name"] for question in questions()]
+def test_actual_location_questions_and_probability_output_for_each_provider(tmp_path: Path) -> None:
     for provider in ("typesafe", "microsoft", "openai", "openai-codex"):
-        result, captured = run_review(tmp_path / provider, provider, provider_response(provider, names))
-
+        result, captured = run_review(tmp_path / provider, provider, "fn main() {}\n")
         assert result.returncode == 0, result.stderr
-        assert result.stdout.splitlines() == [f"{name}: {0.01 * (index + 1)}" for index, name in enumerate(names)]
-        assert captured["args"] == ["decide", "--provider", provider, "--spec", "-"]
-        assert json.loads(captured["spec"]) == {
-            "input": "diff and relevant source",
-            "questions": questions(),
-        }
+        payload = captured[0]
+        questions = payload["questions"]
+        assert len(questions) == 12
+        choices = [q for q in questions if q["type"] == "choice"]
+        assert len(choices) == 6
+        assert all(len(q["choices"]) >= 2 and q["choices"][-1]["value"] == "unknown" for q in choices)
+        source_id = choices[0]["choices"][0]["value"]
+        assert source_id.endswith("input.src:L1")
+        assert "  chosen: L1 'fn main() {}'" in result.stdout
+        assert "  top candidates: L1 1.0" in result.stdout
+        assert "predicate: 0.0" in result.stdout
+        assert "choice: " not in result.stdout
+        assert "JSONには全ての候補確率を含む" in result.stdout
+        output_path = Path(result.stdout.splitlines()[0])
+        assert output_path.is_absolute() and output_path.exists()
+        output = json.loads(output_path.read_text(encoding="utf-8"))
+        assert len(output["regions"][0]["principles"]) == 6
+        assert all(len(item["candidates"]) == 2 for item in output["regions"][0]["principles"].values())
+        assert str(tmp_path / provider / "input.src") in result.stdout
+        assert result.stdout.count(str(tmp_path / provider / "input.src")) == 1
+        assert "input.src:L" not in result.stdout
 
 
-def test_review_rejects_incomplete_answers_but_prints_valid_known_values(tmp_path: Path) -> None:
-    names = [question["name"] for question in questions()]
-    response = provider_response("typesafe", names[:-1])
-
-    result, _ = run_review(tmp_path, "typesafe", response)
-
-    assert result.returncode != 0
-    assert result.stdout.splitlines() == [
-        f"{name}: {0.01 * (index + 1)}" for index, name in enumerate(names[:-1])
-    ]
-    assert "未確認" in result.stderr
-    assert f"{names[-1]}: missing answer" in result.stderr
-
-
-def test_review_ignores_unknown_answer_fields(tmp_path: Path) -> None:
-    names = [question["name"] for question in questions()]
-    response = provider_response("typesafe", names)
-    response["answers"]["provider_metadata"] = {"noul": 0.99}
-    response["metadata"] = {"noul": 0.88}
-
-    result, _ = run_review(tmp_path, "typesafe", response)
-
+def test_json_keeps_all_candidate_probabilities_and_stdout_avoids_repeated_paths(tmp_path: Path) -> None:
+    result, _ = run_review(tmp_path, "openai", "alpha\nbeta\n")
     assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines() == [
-        f"{name}: {0.01 * (index + 1)}" for index, name in enumerate(names)
-    ]
+    lines = result.stdout.splitlines()
+    output_path = Path(lines[0])
+    assert output_path.is_absolute() and output_path.exists()
+    output = json.loads(output_path.read_text(encoding="utf-8"))
+    principles = output["regions"][0]["principles"]
+    assert len(principles) == 6
+    for entry in principles.values():
+        assert len(entry["candidates"]) == 3
+        assert {candidate["line"] for candidate in entry["candidates"]} == {1, 2, None}
+        assert all("probability" in candidate for candidate in entry["candidates"])
+    assert "JSONには全ての候補確率を含む" in result.stdout
+    assert result.stdout.count(str(tmp_path / "input.src")) == 1
+    assert "input.src:L" not in result.stdout
+    assert "top candidates: L1 1.0, L2 0.0" in result.stdout
 
 
-def test_review_rejects_duplicate_known_answers_and_prints_other_values(tmp_path: Path) -> None:
-    names = [question["name"] for question in questions()]
-    response = provider_response("openai", names)
-    response["answers"].append(response["answers"][0].copy())
+def test_regions_cover_all_lines_with_original_line_mapping_and_context(tmp_path: Path) -> None:
+    lines = [f"line-{number}" for number in range(1, 83)]
+    result, captured = run_review(tmp_path, "typesafe", "\n".join(lines) + "\n")
+    assert result.returncode == 0, result.stderr
+    assert len(captured) == 3
+    inputs = [item["input"] for item in captured]
+    assert "L1-L40" in inputs[0] and "line-1" in inputs[0] and "line-40" in inputs[0]
+    assert "L41-L80" in inputs[1] and "line-41" in inputs[1] and "line-80" in inputs[1]
+    assert "L81-L82" in inputs[2] and "line-81" in inputs[2] and "line-82" in inputs[2]
+    assert all("ソースファイルの行番号には読み替えない" in text for text in inputs)
 
-    result, _ = run_review(tmp_path, "openai", response)
 
+def test_each_location_question_offers_exact_lines_and_uses_its_principle(tmp_path: Path) -> None:
+    result, captured = run_review(tmp_path, "openai", "alpha\nbeta\n")
+    assert result.returncode == 0, result.stderr
+    questions = captured[0]["questions"]
+    predicates = [question for question in questions if question["type"] == "predicate"]
+    locations = [question for question in questions if question["type"] == "choice"]
+    assert len(locations) == len(predicates) == 6
+    for predicate, location in zip(predicates, locations, strict=True):
+        candidates = location["choices"]
+        assert [candidate["value"].rsplit(":L", 1)[1] for candidate in candidates[:-1]] == ["1", "2"]
+        assert [candidate["description"].rsplit(" — ", 1)[1] for candidate in candidates[:-1]] == ["'alpha'", "'beta'"]
+        assert candidates[-1]["value"] == "unknown"
+        assert location["instructions"].startswith(predicate["instructions"].split(" 対象領域", 1)[0])
+        assert "最も明確にこの原則に当てはまる行を一つ選ぶ" in location["instructions"]
+    assert len({question["instructions"] for question in locations}) == 6
+    assert "chosen: L1 'alpha'" in result.stdout
+
+
+def test_partial_response_preserves_predicates_and_fails_unconfirmed(tmp_path: Path) -> None:
+    result, _ = run_review(tmp_path, "typesafe", "let x = 1;", partial=True)
     assert result.returncode != 0
-    assert result.stdout.splitlines() == [
-        f"{name}: {0.01 * (index + 1)}" for index, name in enumerate(names[1:], 1)
-    ]
-    assert f"{names[0]}: duplicate answer" in result.stderr
+    assert "predicate: 0.0" in result.stdout
+    assert "未確認" in result.stderr
+    assert "missing answer" in result.stderr
 
 
-def test_review_rejects_command_error_even_with_valid_output(tmp_path: Path) -> None:
-    names = [question["name"] for question in questions()]
-
-    result, _ = run_review(
-        tmp_path,
-        "typesafe",
-        provider_response("typesafe", names),
-        exit_code=1,
-    )
-
-    assert result.returncode == 1
+def test_failed_call_is_unconfirmed_and_nonzero(tmp_path: Path) -> None:
+    result, _ = run_review(tmp_path, "typesafe", "let x = 1;", exit_code=2)
+    assert result.returncode != 0
+    assert "未確認" in result.stderr
     assert result.stdout == ""
-    assert "未確認" in result.stderr
 
 
-def test_review_rejects_invalid_probability_and_non_json(tmp_path: Path) -> None:
-    names = [question["name"] for question in questions()]
-    invalid = provider_response("typesafe", names)
-    invalid["answers"][names[0]]["noul"] = 1.2
-
-    invalid_result, _ = run_review(tmp_path / "invalid", "typesafe", invalid)
-    malformed_result, _ = run_review(tmp_path / "malformed", "typesafe", {}, stdout="not json")
-
-    assert invalid_result.returncode != 0
-    assert invalid_result.stdout.splitlines() == [
-        f"{name}: {0.01 * (index + 1)}" for index, name in enumerate(names[1:], 1)
-    ]
-    assert "未確認" in invalid_result.stderr
-    assert f"{names[0]}: invalid or missing probability" in invalid_result.stderr
-    assert malformed_result.returncode != 0
-    assert malformed_result.stdout == ""
-    assert "未確認" in malformed_result.stderr
-
-
-def test_installed_script_runs_outside_repository(tmp_path: Path) -> None:
-    hermes_home = tmp_path / "fake-hermes"
-    installed_skill = hermes_home / "foundation" / "skills" / "decision-review"
-    installed_skill.mkdir(parents=True)
-    shutil.copy2(RUN_SCRIPT, installed_skill / "run.py")
-    shutil.copy2(SKILL / "questions.json", installed_skill / "questions.json")
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    make_fake_foundation(bin_dir)
-    source = tmp_path / "input.txt"
-    source.write_text("installed invocation", encoding="utf-8")
-    names = [question["name"] for question in questions()]
-    env = {
-        **os.environ,
-        "HERMES_HOME": str(hermes_home),
-        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
-        "FAKE_CAPTURE": str(tmp_path / "capture.json"),
-        "FAKE_STDOUT": json.dumps(provider_response("typesafe", names)),
-    }
-
-    result = subprocess.run(
-        [sys.executable, "-I", str(installed_skill / "run.py"), "typesafe", str(source)],
-        cwd=tmp_path,
-        env=env,
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-
+def test_empty_input_has_no_fake_source_line_and_is_supported(tmp_path: Path) -> None:
+    result, captured = run_review(tmp_path, "openai", "")
     assert result.returncode == 0, result.stderr
-    assert len(result.stdout.splitlines()) == len(names)
+    assert captured == []
+    assert "空" in result.stdout
+    assert "L0" not in result.stdout + result.stderr
+
+
+def test_multiple_languages_are_treated_as_plain_text(tmp_path: Path) -> None:
+    source = "#include <stdio.h>\nfn main() { println!(\"hi\"); }\nconst x = 1;\n"
+    result, captured = run_review(tmp_path, "openai", source)
+    assert result.returncode == 0, result.stderr
+    assert "#include <stdio.h>" in captured[0]["input"]
+    assert "println!" in captured[0]["input"]
+    assert "const x = 1" in captured[0]["input"]
 
 
 def test_unknown_question_set_fails_without_emitting_a_spec(tmp_path: Path) -> None:
     source = tmp_path / "input.txt"
     source.write_text("input", encoding="utf-8")
-
     result = run_spec("unknown", source)
-
     assert result.returncode == 2
     assert result.stdout == ""
     assert "usage:" in result.stderr
+
+
+def test_duplicate_answers_invalid_probabilities_and_unknown_fields(tmp_path: Path) -> None:
+    duplicate, _ = run_review(tmp_path / "duplicate", "openai", "x", mode="duplicate_answer")
+    invalid, _ = run_review(tmp_path / "invalid", "openai", "x", mode="invalid_probability")
+    metadata, _ = run_review(tmp_path / "metadata", "openai", "x", mode="unknown_metadata")
+    assert duplicate.returncode != 0 and "duplicate answer" in duplicate.stderr
+    assert "effects_mixed_with_decisions predicate" not in duplicate.stdout
+    assert invalid.returncode != 0 and "invalid or missing probability" in invalid.stderr
+    assert metadata.returncode == 0, metadata.stderr
+
+
+def test_duplicate_choice_probabilities_invalidate_answer(tmp_path: Path) -> None:
+    result, _ = run_review(tmp_path, "openai", "x", mode="duplicate_probability")
+    assert result.returncode != 0 and "duplicate probability" in result.stderr
+
+
+def test_malformed_json_is_unconfirmed_and_installed_skill_works_outside_repo(tmp_path: Path) -> None:
+    malformed, _ = run_review(tmp_path / "malformed", "openai", "x", mode="malformed_json")
+    assert malformed.returncode != 0 and malformed.stdout == ""
+    assert "応答が不正" in malformed.stderr
+    installed = tmp_path / "home" / "foundation" / "skills" / "decision-review"
+    installed.mkdir(parents=True)
+    shutil.copy2(RUN_SCRIPT, installed / "run.py")
+    shutil.copy2(SKILL / "questions.json", installed / "questions.json")
+    source = tmp_path / "installed.txt"
+    source.write_text("installed", encoding="utf-8")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    make_fake_foundation(bin_dir)
+    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_CAPTURE": str(tmp_path / "installed.jsonl")}
+    result = subprocess.run([sys.executable, "-I", str(installed / "run.py"), "openai", str(source)], cwd=tmp_path, env=env, check=False, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert "installed.txt" in result.stdout
