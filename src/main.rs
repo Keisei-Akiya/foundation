@@ -172,6 +172,7 @@ mod suggest_compact;
 mod update;
 mod version;
 mod wiki_search;
+mod worktrunk_guard;
 
 fn main() {
     let all: Vec<String> = std::env::args().skip(1).collect();
@@ -201,11 +202,17 @@ fn main() {
     let command = args.next().unwrap_or_default();
     if args.next().is_some() || hook_ids::find_by_subcommand(&command).is_none() {
         eprintln!(
-            "usage: foundation <config-protection|preflight|hookify|post-observer|lifecycle|decide|intake-hint|wiki-search|diagram|version|update [--check|--version X.Y.Z] [--hermes-home DIR]>"
+            "usage: foundation <config-protection|preflight|hookify|post-observer|lifecycle|worktrunk-guard|decide|intake-hint|wiki-search|diagram|version|update [--check|--version X.Y.Z] [--hermes-home DIR]>"
         );
         std::process::exit(2);
     }
     let Some(payload) = input() else {
+        if command == "worktrunk-guard" {
+            println!(
+                "{}",
+                serde_json::json!({"action":"block","message":"Git branch policy hook could not parse its input."})
+            );
+        }
         return;
     };
     match command.as_str() {
@@ -229,6 +236,7 @@ fn main() {
         "desktop-notify" => desktop_notify::run(&payload),
         "mcp-health" => mcp_health::run(&payload),
         "gateguard" => gateguard::run(&payload),
+        "worktrunk-guard" => worktrunk_guard::run(&payload),
         "post-async" => post_async::run(&payload),
         "compact-summary" => compact_summary::run(&payload),
         _ => unreachable!(),
