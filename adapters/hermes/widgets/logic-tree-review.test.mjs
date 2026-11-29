@@ -26,7 +26,17 @@ function writeTree(id, nodes = [{ id: 'root', label: 'Root', parent: null }, { i
 }
 
 function reduce(state, ch, key = {}) {
-  return app.reduce(state, { ch, key })
+  return app.reduce(state, { ch, key: sdkKey(key) })
+}
+
+function sdkKey(overrides = {}) {
+  return {
+    ctrl: false, meta: false, super: false, shift: false, alt: false,
+    upArrow: false, downArrow: false, leftArrow: false, rightArrow: false,
+    return: false, backspace: false, delete: false, escape: false, tab: false,
+    pageUp: false, pageDown: false, wheelUp: false, wheelDown: false,
+    home: false, end: false, ...overrides,
+  }
 }
 
 function reviewPath(id) {
@@ -86,6 +96,55 @@ test('external edits between load and save are not lost', () => {
   const result = reduce(state, 's')
   assert.match(result.error, /changed externally/)
   assert.deepEqual(fs.readFileSync(reviewPath(id)), external)
+})
+
+test('tree edits, deletion, and corruption prevent saving stale review marks', () => {
+  for (const [suffix, change] of [
+    ['edited', file => fs.writeFileSync(file, JSON.stringify({ version: 1, type: 'tree', title: 'Changed', body: { nodes: [{ id: 'root', label: 'Changed', parent: null }] } }))],
+    ['deleted', file => fs.unlinkSync(file)],
+    ['corrupt', file => fs.writeFileSync(file, '{')],
+  ]) {
+    const id = `tree-external-${suffix}`
+    writeTree(id)
+    const priorReview = Buffer.from('{"version":1,"marks":{"root":"hold"}}')
+    fs.writeFileSync(reviewPath(id), priorReview)
+    let state = app.init(id)
+    state = reduce(state, 'a')
+    change(path.join(diagrams, `${id}.json`))
+    const result = reduce(state, 's')
+    assert.match(result.error, /logic tree changed externally/)
+    assert.deepEqual(fs.readFileSync(reviewPath(id)), priorReview)
+  }
+})
+
+test('SDK arrow and return keys navigate, toggle branches, and mark the selected node', () => {
+  const id = 'sdk-key-shape'
+  writeTree(id, [
+    { id: 'root', label: 'Root', parent: null },
+    { id: 'branch', label: 'Branch', parent: 'root' },
+    { id: 'target', label: 'Target', parent: 'branch' },
+    { id: 'sibling', label: 'Sibling', parent: 'root' },
+  ])
+  let state = app.init(id)
+  state = reduce(state, '', { downArrow: true })
+  assert.equal(state.selected, 1)
+  state = reduce(state, '', { upArrow: true })
+  assert.equal(state.selected, 0)
+  state = reduce(state, '', { downArrow: true })
+  assert.equal(state.selected, 1)
+  state = reduce(state, '', { leftArrow: true })
+  assert.deepEqual(state.collapsed, ['branch'])
+  state = reduce(state, '', { return: true })
+  assert.deepEqual(state.collapsed, [])
+  state = reduce(state, '', { leftArrow: true })
+  state = reduce(state, '', { rightArrow: true })
+  assert.deepEqual(state.collapsed, [])
+  state = reduce(state, '', { downArrow: true })
+  assert.equal(state.nodes[state.selected].id, 'target')
+  state = reduce(state, 'a')
+  assert.equal(state.marks.target, 'agree')
+  assert.equal(state.selected, 2)
+  assert.equal(reduce(state, '', { return: true }).selected, 1)
 })
 
 test('long diagram IDs accepted by the CLI are accepted by the widget', () => {

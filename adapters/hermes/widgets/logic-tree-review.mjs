@@ -63,6 +63,16 @@ export default function register(sdk) {
     return { marks: Object.fromEntries(Object.entries(review.marks).filter(([id]) => ids.has(id))), snapshot: bytes.toString('base64') }
   }
 
+  function assertTreeUnchanged(file, snapshot) {
+    try {
+      const bytes = regularFile(file)
+      if (bytes.toString('base64') !== snapshot) throw new Error('changed')
+      validTree(JSON.parse(bytes.toString('utf8')))
+    } catch {
+      throw new Error('logic tree changed externally; reload before saving')
+    }
+  }
+
   function load(arg) {
     const id = arg.trim()
     if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) {
@@ -70,10 +80,11 @@ export default function register(sdk) {
     }
     try {
       const files = storage(id)
-      const tree = JSON.parse(regularFile(files.tree).toString('utf8'))
+      const treeBytes = regularFile(files.tree)
+      const tree = JSON.parse(treeBytes.toString('utf8'))
       const nodes = validTree(tree)
       const parsedReview = parseReview(regularFile(files.review, true), new Set(nodes.map(node => node.id)))
-      return { id, home: files.home, nodes, marks: parsedReview.marks, reviewSnapshot: parsedReview.snapshot, selected: 0, collapsed: [], dirty: false, error: '' }
+      return { id, home: files.home, nodes, treeSnapshot: treeBytes.toString('base64'), marks: parsedReview.marks, reviewSnapshot: parsedReview.snapshot, selected: 0, collapsed: [], dirty: false, error: '' }
     } catch (error) {
       return { id, nodes: [], marks: {}, selected: 0, collapsed: [], dirty: false, error: String(error) }
     }
@@ -102,6 +113,7 @@ export default function register(sdk) {
     let temp
     try {
       const files = storage(state.id)
+      assertTreeUnchanged(files.tree, state.treeSnapshot)
       const current = regularFile(files.review, true)
       const currentSnapshot = current === null ? null : current.toString('base64')
       if (currentSnapshot !== state.reviewSnapshot) throw new Error('review result changed externally; reload before saving')
@@ -111,6 +123,7 @@ export default function register(sdk) {
       const beforeRename = regularFile(files.review, true)
       const beforeRenameSnapshot = beforeRename === null ? null : beforeRename.toString('base64')
       if (beforeRenameSnapshot !== state.reviewSnapshot) throw new Error('review result changed externally; reload before saving')
+      assertTreeUnchanged(files.tree, state.treeSnapshot)
       fs.renameSync(temp, files.review)
       return { ...state, reviewSnapshot: fs.readFileSync(files.review).toString('base64'), dirty: false, error: '' }
     } catch (error) {
@@ -132,15 +145,15 @@ export default function register(sdk) {
       if (state.error && !state.nodes.length) return state
       const rows = visibleNodes(state)
       const selected = rows[state.selected]
-      if (key?.up) return { ...state, selected: Math.max(0, state.selected - 1), error: '' }
-      if (key?.down || key?.wheelDown) return key?.wheelDown ? state : { ...state, selected: Math.min(rows.length - 1, state.selected + 1), error: '' }
-      if (key?.left && selected) {
+      if (key?.upArrow) return { ...state, selected: Math.max(0, state.selected - 1), error: '' }
+      if (key?.downArrow || key?.wheelDown) return key?.wheelDown ? state : { ...state, selected: Math.min(rows.length - 1, state.selected + 1), error: '' }
+      if (key?.leftArrow && selected) {
         if (selected.hasChildren && !state.collapsed.includes(selected.id)) return { ...state, collapsed: [...state.collapsed, selected.id] }
         const parentIndex = rows.findIndex(row => row.id === selected.parent)
         return parentIndex >= 0 ? { ...state, selected: parentIndex } : state
       }
-      if ((key?.right || key?.enter) && selected?.hasChildren) return { ...state, collapsed: state.collapsed.filter(id => id !== selected.id) }
-      if (key?.enter && selected && !selected.hasChildren) {
+      if ((key?.rightArrow || key?.return) && selected?.hasChildren) return { ...state, collapsed: state.collapsed.filter(id => id !== selected.id) }
+      if (key?.return && selected && !selected.hasChildren) {
         const parentIndex = rows.findIndex(row => row.id === selected.parent)
         return parentIndex >= 0 ? { ...state, selected: parentIndex } : state
       }
