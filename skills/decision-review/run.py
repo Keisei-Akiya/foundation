@@ -54,7 +54,8 @@ def make_questions(region: Region, principles: list[dict[str, Any]]) -> tuple[li
         {"value": f"{region.path}:L{region.start + offset}", "description": f"{region.path}:L{region.start + offset} — {line!r}"}
         for offset, line in enumerate(lines)
     ]
-    choices.append({"value": UNKNOWN, "description": "該当行を特定できない、または該当箇所がない。"})
+    if len(lines) < 2:
+        choices.append({"value": UNKNOWN, "description": "該当行を特定できない、または該当箇所がない。"})
     for predicate in principles:
         principle = predicate["name"]
         choice_name = f"{principle}_location"
@@ -63,9 +64,9 @@ def make_questions(region: Region, principles: list[dict[str, Any]]) -> tuple[li
             "name": choice_name,
             "type": "choice",
             "instructions": (
-                f"{predicate['instructions']} 該当する場合、最も明確にこの原則に当てはまる行を一つ選ぶ。"
-                "問題の存在を示す判断は別の predicate 回答であり、この選択自体は問題の存在を証明しない。"
-                "該当する行がない、または特定できない場合は unknown を選ぶ。"
+                f"{predicate['instructions']} 最も当てはまる行を一つ選ぶ。確率が低くても一つ選ぶ。"
+                "問題の有無は別の predicate 回答で示す。"
+                + ("該当行を特定できない、または該当箇所がない場合は unknown を選ぶ。" if len(lines) < 2 else "")
             ),
             "choices": choices,
         })

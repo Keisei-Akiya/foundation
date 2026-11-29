@@ -91,14 +91,14 @@ def test_dev_question_set_keeps_all_six_predicates_and_instructions() -> None:
 
 def test_actual_location_questions_and_probability_output_for_each_provider(tmp_path: Path) -> None:
     for provider in ("typesafe", "microsoft", "openai", "openai-codex"):
-        result, captured = run_review(tmp_path / provider, provider, "fn main() {}\n")
+        result, captured = run_review(tmp_path / provider, provider, "fn main() {}\nlet value = 1;\n")
         assert result.returncode == 0, result.stderr
         payload = captured[0]
         questions = payload["questions"]
         assert len(questions) == 12
         choices = [q for q in questions if q["type"] == "choice"]
         assert len(choices) == 6
-        assert all(len(q["choices"]) >= 2 and q["choices"][-1]["value"] == "unknown" for q in choices)
+        assert all(len(q["choices"]) == 2 and all(choice["value"] != "unknown" for choice in q["choices"]) for q in choices)
         source_id = choices[0]["choices"][0]["value"]
         assert source_id.endswith("input.src:L1")
         assert "  chosen: L1 'fn main() {}'" in result.stdout
@@ -126,8 +126,8 @@ def test_json_keeps_all_candidate_probabilities_and_stdout_avoids_repeated_paths
     principles = output["regions"][0]["principles"]
     assert len(principles) == 6
     for entry in principles.values():
-        assert len(entry["candidates"]) == 3
-        assert {candidate["line"] for candidate in entry["candidates"]} == {1, 2, None}
+        assert len(entry["candidates"]) == 2
+        assert {candidate["line"] for candidate in entry["candidates"]} == {1, 2}
         assert all("probability" in candidate for candidate in entry["candidates"])
     assert "JSONには全ての候補確率を含む" in result.stdout
     assert result.stdout.count(str(tmp_path / "input.src")) == 1
@@ -156,13 +156,26 @@ def test_each_location_question_offers_exact_lines_and_uses_its_principle(tmp_pa
     assert len(locations) == len(predicates) == 6
     for predicate, location in zip(predicates, locations, strict=True):
         candidates = location["choices"]
-        assert [candidate["value"].rsplit(":L", 1)[1] for candidate in candidates[:-1]] == ["1", "2"]
-        assert [candidate["description"].rsplit(" — ", 1)[1] for candidate in candidates[:-1]] == ["'alpha'", "'beta'"]
-        assert candidates[-1]["value"] == "unknown"
+        assert [candidate["value"].rsplit(":L", 1)[1] for candidate in candidates] == ["1", "2"]
+        assert [candidate["description"].rsplit(" — ", 1)[1] for candidate in candidates] == ["'alpha'", "'beta'"]
+        assert all(candidate["value"] != "unknown" for candidate in candidates)
         assert location["instructions"].startswith(predicate["instructions"].split(" 対象領域", 1)[0])
-        assert "最も明確にこの原則に当てはまる行を一つ選ぶ" in location["instructions"]
+        assert "最も当てはまる行を一つ選ぶ" in location["instructions"]
+        assert "確率が低くても一つ選ぶ" in location["instructions"]
+        assert "unknown" not in location["instructions"]
     assert len({question["instructions"] for question in locations}) == 6
     assert "chosen: L1 'alpha'" in result.stdout
+
+
+def test_one_line_region_appends_unknown_choice(tmp_path: Path) -> None:
+    result, captured = run_review(tmp_path, "openai", "alpha\n")
+    assert result.returncode == 0, result.stderr
+    locations = [question for question in captured[0]["questions"] if question["type"] == "choice"]
+    assert len(locations) == 6
+    for location in locations:
+        candidates = location["choices"]
+        assert [candidate["value"].rsplit(":L", 1)[1] if candidate["value"] != "unknown" else "unknown" for candidate in candidates] == ["1", "unknown"]
+        assert "unknown を選ぶ" in location["instructions"]
 
 
 def test_partial_response_preserves_predicates_and_fails_unconfirmed(tmp_path: Path) -> None:
