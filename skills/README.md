@@ -17,6 +17,10 @@
 - `review-hint/`: 過去のレビュー指摘（文書の固定値・重複、テストの独自クラス）を Jev で事前に検出する手順と計測結果。
 - `intake-hint/`: `foundation intake-hint` の使い方と、人間へ戻す扱い、計測結果。
 
+## Git と Worktrunk
+
+- `git-worktrunk-policy/`: Hermesでのブランチ・worktree作成方針と、best-effortなterminal guardの範囲。
+
 ## 関数型プログラミング
 
 - `fp-principles/`: 関数型設計の原則と、迷ったときの判断。この分野の正本であり、他のスキルはこれを参照する。

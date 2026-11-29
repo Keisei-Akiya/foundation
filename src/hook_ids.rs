@@ -130,6 +130,12 @@ pub const HOOK_IDS: &[HookId] = &[
         ecc_ids: &["pre:edit-write:gateguard-fact-force"],
     },
     HookId {
+        id: "pre:terminal:worktrunk-guard",
+        subcommand: Some("worktrunk-guard"),
+        aliases: &[],
+        ecc_ids: &[],
+    },
+    HookId {
         id: "post:dispatcher:async",
         subcommand: Some("post-async"),
         aliases: &[],
