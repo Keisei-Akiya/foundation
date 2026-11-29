@@ -21,6 +21,10 @@
 
 - `git-worktrunk-policy/`: Hermesでのブランチ・worktree作成方針と、best-effortなterminal guardの範囲。
 
+## 画面開発
+
+- `html-to-solid/`: HTML デモを SolidJS の TSX にするやり方。マークアップはツールで変換し、分割・状態・イベントだけを足す。
+
 ## 関数型プログラミング
 
 - `fp-principles/`: 関数型設計の原則と、迷ったときの判断。この分野の正本であり、他のスキルはこれを参照する。
