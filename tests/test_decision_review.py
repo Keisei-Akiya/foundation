@@ -23,16 +23,18 @@ def make_fake_foundation(directory: Path) -> Path:
         "import json, os, pathlib, sys\n"
         "payload=json.loads(sys.stdin.read())\n"
         "path=pathlib.Path(os.environ['FAKE_CAPTURE'])\n"
+        "provider=sys.argv[sys.argv.index('--provider')+1] if '--provider' in sys.argv else None\n"
+        "format_kind={'typesafe':'dict','microsoft':'dict','openai':'list','openai-codex':'list'}.get(provider, os.environ.get('FAKE_FORMAT','dict'))\n"
+        "payload['_argv']=sys.argv[1:]\n"
         "with path.open('a', encoding='utf-8') as f: f.write(json.dumps(payload, ensure_ascii=False)+'\\n')\n"
-        "provider=sys.argv[sys.argv.index('--provider')+1]\n"
-        "answers={} if provider in ('typesafe','microsoft') else []\n"
+        "answers={} if format_kind=='dict' else []\n"
         "for q in payload['questions']:\n"
         " name=q['name']; kind=q['type']\n"
         " if os.environ.get('FAKE_PARTIAL') and name.endswith('_location'): continue\n"
-        " if kind=='predicate': a={'type':'noul','noul':0.0} if provider in ('typesafe','microsoft') else {'name':name,'type':'predicate','probability':0.0}\n"
+        " if kind=='predicate': a={'type':'noul','noul':0.0} if format_kind=='dict' else {'name':name,'type':'predicate','probability':0.0}\n"
         " else:\n"
         "  ids=[c['value'] for c in q['choices']]; selected=ids[0]\n"
-        "  a={'type':'choice','choice':selected,'confidence':1.0,'probabilities':{x:(1.0 if x==selected else 0.0) for x in ids}} if provider in ('typesafe','microsoft') else {'name':name,'type':'choice','choice':selected,'probabilities':[{'value':x,'probability':(1.0 if x==selected else 0.0)} for x in ids]}\n"
+        "  a={'type':'choice','choice':selected,'confidence':1.0,'probabilities':{x:(1.0 if x==selected else 0.0) for x in ids}} if format_kind=='dict' else {'name':name,'type':'choice','choice':selected,'probabilities':[{'value':x,'probability':(1.0 if x==selected else 0.0)} for x in ids]}\n"
         " if isinstance(answers,dict): answers[name]=a\n"
         " else: answers.append(a)\n"
         "mode=os.environ.get('FAKE_MODE','')\n"
@@ -50,7 +52,7 @@ def make_fake_foundation(directory: Path) -> Path:
     return executable
 
 
-def run_review(tmp_path: Path, provider: str, text: str, *, partial: bool = False, exit_code: int = 0, mode: str = "") -> tuple[subprocess.CompletedProcess[str], list[dict[str, Any]]]:
+def run_review(tmp_path: Path, provider: str | None, text: str, *, partial: bool = False, exit_code: int = 0, mode: str = "", format_kind: str = "dict") -> tuple[subprocess.CompletedProcess[str], list[dict[str, Any]]]:
     tmp_path.mkdir(parents=True, exist_ok=True)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -58,8 +60,12 @@ def run_review(tmp_path: Path, provider: str, text: str, *, partial: bool = Fals
     source = tmp_path / "input.src"
     source.write_text(text, encoding="utf-8")
     capture = tmp_path / "capture.jsonl"
-    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_CAPTURE": str(capture), "FAKE_PARTIAL": "1" if partial else "", "FAKE_EXIT": str(exit_code), "FAKE_MODE": mode, "TMPDIR": str(tmp_path)}
-    result = subprocess.run([sys.executable, "-I", str(RUN_SCRIPT), provider, str(source)], env=env, check=False, capture_output=True, text=True)
+    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_CAPTURE": str(capture), "FAKE_PARTIAL": "1" if partial else "", "FAKE_EXIT": str(exit_code), "FAKE_MODE": mode, "FAKE_FORMAT": format_kind, "TMPDIR": str(tmp_path)}
+    command = [sys.executable, "-I", str(RUN_SCRIPT)]
+    if provider is not None:
+        command.extend(("--provider", provider))
+    command.append(str(source))
+    result = subprocess.run(command, env=env, check=False, capture_output=True, text=True)
     captured = [json.loads(line) for line in capture.read_text(encoding="utf-8").splitlines()] if capture.exists() else []
     return result, captured
 
@@ -94,6 +100,7 @@ def test_actual_location_questions_and_probability_output_for_each_provider(tmp_
         result, captured = run_review(tmp_path / provider, provider, "fn main() {}\nlet value = 1;\n")
         assert result.returncode == 0, result.stderr
         payload = captured[0]
+        assert payload["_argv"] == ["decide", "--provider", provider, "--spec", "-"]
         questions = payload["questions"]
         assert len(questions) == 12
         choices = [q for q in questions if q["type"] == "choice"]
@@ -109,11 +116,23 @@ def test_actual_location_questions_and_probability_output_for_each_provider(tmp_
         output_path = Path(result.stdout.splitlines()[0])
         assert output_path.is_absolute() and output_path.exists()
         output = json.loads(output_path.read_text(encoding="utf-8"))
+        assert output["provider"] == provider
         assert len(output["regions"][0]["principles"]) == 6
         assert all(len(item["candidates"]) == 2 for item in output["regions"][0]["principles"].values())
         assert str(tmp_path / provider / "input.src") in result.stdout
         assert result.stdout.count(str(tmp_path / provider / "input.src")) == 1
         assert "input.src:L" not in result.stdout
+
+
+def test_provider_omission_uses_foundation_default_and_response_shape(tmp_path: Path) -> None:
+    for format_kind in ("dict", "list"):
+        result, captured = run_review(tmp_path / format_kind, None, "alpha\nbeta\n", format_kind=format_kind)
+        assert result.returncode == 0, result.stderr
+        assert captured[0]["_argv"] == ["decide", "--spec", "-"]
+        output_path = Path(result.stdout.splitlines()[0])
+        output = json.loads(output_path.read_text(encoding="utf-8"))
+        assert output["provider"] is None
+        assert len(output["regions"][0]["principles"]) == 6
 
 
 def test_json_keeps_all_candidate_probabilities_and_stdout_avoids_repeated_paths(tmp_path: Path) -> None:
@@ -248,6 +267,6 @@ def test_malformed_json_is_unconfirmed_and_installed_skill_works_outside_repo(tm
     bin_dir.mkdir()
     make_fake_foundation(bin_dir)
     env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_CAPTURE": str(tmp_path / "installed.jsonl")}
-    result = subprocess.run([sys.executable, "-I", str(installed / "run.py"), "openai", str(source)], cwd=tmp_path, env=env, check=False, capture_output=True, text=True)
+    result = subprocess.run([sys.executable, "-I", str(installed / "run.py"), str(source)], cwd=tmp_path, env=env, check=False, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert "installed.txt" in result.stdout

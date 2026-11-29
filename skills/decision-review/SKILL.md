@@ -19,9 +19,10 @@ description: Review code with reusable decision-model questions; save full proba
 
 1. 差分またはレビュー対象のコードを入力ファイルにまとめる。
    複数ファイル間の関係を見る場合は、関連本文も含める。
-2. インストール済みスキルの `run.py` を実行し、provider を明示する。
-   `python3 -I "${HERMES_HOME:-$HOME/.hermes}/foundation/skills/decision-review/run.py" <typesafe|microsoft|openai|openai-codex> <input-file> [--out <json-file>]`
-   `foundation` バイナリは `PATH` から解決し、`foundation decide --provider <provider> --spec -` を呼ぶ。
+2. インストール済みスキルの `run.py` を実行する。
+   `python3 -I "${HERMES_HOME:-$HOME/.hermes}/foundation/skills/decision-review/run.py" <input-file> [--out <json-file>]`
+   `foundation` バイナリは `PATH` から解決し、`foundation decide --spec -` を呼ぶ。
+   provider の選択は `foundation decide` の既定に任せる。
    `--out` を省略すると `${TMPDIR:-/tmp}` 配下に結果JSONを作る。
    標準出力の先頭行にJSONの絶対パスを表示し、続けて入力の絶対パスを一度だけ表示する。
 3. 入力を40行ごとの連続した領域に分割して全領域を判定する。

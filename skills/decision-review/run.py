@@ -108,11 +108,9 @@ class NormalizedAnswers:
     choice_type: str = "choice"
 
 
-PROVIDER_FORMATS = {
-    "typesafe": ProviderFormat(dict, "noul", "noul"),
-    "microsoft": ProviderFormat(dict, "noul", "noul"),
-    "openai": ProviderFormat(list, "predicate", "probability"),
-    "openai-codex": ProviderFormat(list, "predicate", "probability"),
+FORMATS = {
+    dict: ProviderFormat(dict, "noul", "noul"),
+    list: ProviderFormat(list, "predicate", "probability"),
 }
 
 
@@ -185,15 +183,20 @@ def normalize_array_provider(provider_format: ProviderFormat, response: object, 
 
 
 NORMALIZERS = {
-    "typesafe": normalize_object_provider,
-    "microsoft": normalize_object_provider,
-    "openai": normalize_array_provider,
-    "openai-codex": normalize_array_provider,
+    dict: normalize_object_provider,
+    list: normalize_array_provider,
 }
 
 
-def normalize_answers(provider: str, response: object, questions: list[dict[str, Any]]) -> NormalizedAnswers:
-    return NORMALIZERS[provider](PROVIDER_FORMATS[provider], response, questions)
+def normalize_answers(response: object, questions: list[dict[str, Any]]) -> NormalizedAnswers:
+    if not isinstance(response, dict):
+        return NormalizedAnswers((), ("response must contain an answers object or array",), "noul")
+    answers = response.get("answers")
+    answer_kind = type(answers)
+    if answer_kind not in FORMATS:
+        return NormalizedAnswers((), ("answers must be an object or array",), "noul")
+    provider_format = FORMATS[answer_kind]
+    return NORMALIZERS[answer_kind](provider_format, response, questions)
 
 
 def duplicate_answer_names(normalized: NormalizedAnswers) -> tuple[frozenset[str], tuple[str, ...]]:
@@ -401,7 +404,7 @@ def summary_region_json(summary: RegionSummary) -> dict[str, Any]:
     return {"region": {"start_line": summary.region.start, "end_line": summary.region.end}, "principles": principles}
 
 
-def build_output(input_path: Path, provider: str, summaries: tuple[RegionSummary, ...]) -> dict[str, Any]:
+def build_output(input_path: Path, provider: str | None, summaries: tuple[RegionSummary, ...]) -> dict[str, Any]:
     return {
         "input_path": str(input_path.resolve()),
         "provider": provider,
@@ -410,11 +413,15 @@ def build_output(input_path: Path, provider: str, summaries: tuple[RegionSummary
     }
 
 
-def call_foundation(executable: str, provider: str, spec: str, region: Region) -> FoundationResult:
+def call_foundation(executable: str, provider: str | None, spec: str, region: Region) -> FoundationResult:
     if len(spec.encode("utf-8")) > 4 * 1024 * 1024:
         return Err(f"未確認: spec が4 MiBの上限を超えるため領域を送信できない ({region.id})")
+    command = [executable, "decide"]
+    if provider is not None:
+        command.extend(("--provider", provider))
+    command.extend(("--spec", "-"))
     try:
-        result = subprocess.run([executable, "decide", "--provider", provider, "--spec", "-"], input=spec, capture_output=True, text=True, check=False)
+        result = subprocess.run(command, input=spec, capture_output=True, text=True, check=False)
     except OSError as error:
         return Err(f"未確認: foundation decide を起動できない ({region.id}): {error}")
     if result.returncode != 0:
@@ -425,7 +432,7 @@ def call_foundation(executable: str, provider: str, spec: str, region: Region) -
         return Err(f"未確認: 応答が不正 ({region.id}): {error}", result.stderr)
 
 
-def review_region(executable: str, provider: str, region: Region, principles: list[dict[str, Any]]) -> RegionOutcome:
+def review_region(executable: str, provider: str | None, region: Region, principles: list[dict[str, Any]]) -> RegionOutcome:
     spec = build_region_spec(region, principles)
     called = call_foundation(executable, provider, spec, region)
     if isinstance(called, Err):
@@ -435,7 +442,7 @@ def review_region(executable: str, provider: str, region: Region, principles: li
         {**question, "instructions": question["instructions"] + " 対象領域は入力中に明示した一つの候補領域に限る。"}
         for question in principles
     ) + tuple(questions)
-    normalized = normalize_answers(provider, called.value, list(all_questions))
+    normalized = normalize_answers(called.value, list(all_questions))
     valid, issues = validate_answers(normalized, list(all_questions))
     return Reviewed(summarize_region(region, principles, valid), issues, called.stderr)
 
@@ -458,8 +465,8 @@ def outcome_errors(outcomes: tuple[RegionOutcome, ...]) -> tuple[str, ...]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("provider", choices=tuple(PROVIDER_FORMATS))
     parser.add_argument("input_file", type=Path)
+    parser.add_argument("--provider", choices=("typesafe", "microsoft", "openai", "openai-codex"))
     parser.add_argument("--out", type=Path, help="出力JSONファイルのパス")
     args = parser.parse_args()
     try:
