@@ -152,7 +152,13 @@ export default function register(sdk) {
         const parentIndex = rows.findIndex(row => row.id === selected.parent)
         return parentIndex >= 0 ? { ...state, selected: parentIndex } : state
       }
-      if ((key?.rightArrow || key?.return) && selected?.hasChildren) return { ...state, collapsed: state.collapsed.filter(id => id !== selected.id) }
+      if (key?.return && selected?.hasChildren) {
+        const collapsed = state.collapsed.includes(selected.id)
+          ? state.collapsed.filter(id => id !== selected.id)
+          : [...state.collapsed, selected.id]
+        return { ...state, collapsed }
+      }
+      if (key?.rightArrow && selected?.hasChildren) return { ...state, collapsed: state.collapsed.filter(id => id !== selected.id) }
       if (key?.return && selected && !selected.hasChildren) {
         const parentIndex = rows.findIndex(row => row.id === selected.parent)
         return parentIndex >= 0 ? { ...state, selected: parentIndex } : state
