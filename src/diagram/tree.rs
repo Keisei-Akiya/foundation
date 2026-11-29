@@ -44,7 +44,7 @@ struct Row {
     lines: Vec<String>,
 }
 
-pub(super) fn run(args: &[String]) -> Result<String, (i32, String)> {
+pub(super) fn run(args: &[String]) -> Result<(String, i32), (i32, String)> {
     if args.len() < 2 || args[0] != "tree" {
         return Err(usage());
     }
@@ -77,7 +77,7 @@ pub(super) fn run(args: &[String]) -> Result<String, (i32, String)> {
                 return Err((1, "diagram already exists".into()));
             }
             atomic_write(&path, &doc)?;
-            Ok(path.display().to_string())
+            Ok((path.display().to_string(), 0))
         }
         "add" | "set" => {
             if args.len() != 9 || args[3] != "--id" || args[5] != "--parent" || args[7] != "--label"
@@ -116,7 +116,7 @@ pub(super) fn run(args: &[String]) -> Result<String, (i32, String)> {
             }
             validate(&doc)?;
             atomic_write(&path(id)?, &doc)?;
-            Ok(String::new())
+            Ok((String::new(), 0))
         }
         "remove" => {
             if args.len() != 4 {
@@ -142,7 +142,7 @@ pub(super) fn run(args: &[String]) -> Result<String, (i32, String)> {
             }
             validate(&doc)?;
             atomic_write(&path(id)?, &doc)?;
-            Ok(String::new())
+            Ok((String::new(), 0))
         }
         "render" | "rows" => {
             if args.len() < 3 || args.len() > 5 {
@@ -171,15 +171,102 @@ pub(super) fn run(args: &[String]) -> Result<String, (i32, String)> {
                 wrapped |= did_wrap;
             }
             if args[1] == "rows" {
-                return serde_json::to_string(&rows).map_err(|e| (1, e.to_string()));
+                return serde_json::to_string(&rows)
+                    .map(|output| (output, 0))
+                    .map_err(|e| (1, e.to_string()));
             }
-            Ok(render(&title_lines, &rows, width, wrapped))
+            Ok((render(&title_lines, &rows, width, wrapped), 0))
+        }
+        "review-status" => {
+            if args.len() != 3 {
+                return Err(usage());
+            }
+            let id = &args[2];
+            validate_id(id)?;
+            read(id)?;
+            match review_marks(id)? {
+                None => Ok(("unanswered".into(), 3)),
+                Some(Err(())) => Ok(("corrupt".into(), 4)),
+                Some(Ok(_)) => Ok(("answered".into(), 0)),
+            }
+        }
+        "review-read" => {
+            if args.len() != 3 {
+                return Err(usage());
+            }
+            let id = &args[2];
+            validate_id(id)?;
+            let doc = read(id)?;
+            let Some(result) = review_marks(id)? else {
+                return Err((3, String::new()));
+            };
+            let marks = result.map_err(|()| (4, "corrupt review result".into()))?;
+            let node_ids: HashSet<&str> =
+                doc.body.nodes.iter().map(|node| node.id.as_str()).collect();
+            let mut stale: Vec<&str> = marks
+                .keys()
+                .filter(|node_id| !node_ids.contains(node_id.as_str()))
+                .map(String::as_str)
+                .collect();
+            stale.sort_unstable();
+            let current: HashMap<&str, &str> = marks
+                .iter()
+                .filter(|(node_id, _)| node_ids.contains(node_id.as_str()))
+                .map(|(node_id, mark)| (node_id.as_str(), mark.as_str()))
+                .collect();
+            let output = serde_json::json!({"id": id, "marks": current, "stale": stale});
+            serde_json::to_string(&output)
+                .map(|output| (output, 0))
+                .map_err(|e| (1, e.to_string()))
         }
         _ => Err(usage()),
     }
 }
 fn usage() -> (i32, String) {
-    (2, "usage: foundation diagram tree <create ID --title TITLE --root-id ID --root-label LABEL | add ID --id ID --parent ID --label LABEL | set ID --id ID --parent ID --label LABEL | remove ID NODE_ID | render ID [--width N] | rows ID>".into())
+    (2, "usage: foundation diagram tree <create ID --title TITLE --root-id ID --root-label LABEL | add ID --id ID --parent ID --label LABEL | set ID --id ID --parent ID --label LABEL | remove ID NODE_ID | render ID [--width N] | rows ID | review-status ID | review-read ID>".into())
+}
+
+type ReviewMarks = Option<Result<HashMap<String, String>, ()>>;
+
+fn review_marks(id: &str) -> Result<ReviewMarks, (i32, String)> {
+    let source = path(id)?;
+    let result = source.with_file_name(format!("{id}.review.json"));
+    let metadata = match fs::symlink_metadata(&result) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err((1, format!("inspect review result: {error}"))),
+    };
+    if metadata.file_type().is_symlink() || !metadata.is_file() {
+        return Err((
+            1,
+            "review result must be a regular file, not a symlink".into(),
+        ));
+    }
+    let bytes = fs::read(result).map_err(|error| (1, format!("read review result: {error}")))?;
+    let value: serde_json::Value = match serde_json::from_slice(&bytes) {
+        Ok(value) => value,
+        Err(_) => return Ok(Some(Err(()))),
+    };
+    let Some(object) = value.as_object() else {
+        return Ok(Some(Err(())));
+    };
+    if object.get("version").and_then(serde_json::Value::as_u64) != Some(1) {
+        return Ok(Some(Err(())));
+    }
+    let Some(marks) = object.get("marks").and_then(serde_json::Value::as_object) else {
+        return Ok(Some(Err(())));
+    };
+    let mut parsed = HashMap::new();
+    for (node_id, mark) in marks {
+        let Some(mark) = mark
+            .as_str()
+            .filter(|mark| ["agree", "object", "hold"].contains(mark))
+        else {
+            return Ok(Some(Err(())));
+        };
+        parsed.insert(node_id.clone(), mark.to_owned());
+    }
+    Ok(Some(Ok(parsed)))
 }
 fn validate_id(id: &str) -> Result<(), (i32, String)> {
     if id.is_empty()

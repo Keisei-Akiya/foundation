@@ -4,14 +4,16 @@ mod tree;
 
 pub fn run(args: &[String]) -> i32 {
     match tree::run(args) {
-        Ok(output) => {
+        Ok((output, code)) => {
             if !output.is_empty() {
                 println!("{output}");
             }
-            0
+            code
         }
         Err((code, message)) => {
-            eprintln!("{message}");
+            if !message.is_empty() {
+                eprintln!("{message}");
+            }
             code
         }
     }
