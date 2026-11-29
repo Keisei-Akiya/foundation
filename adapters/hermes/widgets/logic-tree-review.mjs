@@ -2,30 +2,78 @@
 // The widget keeps edits in memory until an explicit save.
 export default function register(sdk) {
   const { Text, Dialog, defineWidgetApp, h } = sdk
+  const fs = globalThis.process?.getBuiltinModule?.('node:fs')
+  const path = globalThis.process?.getBuiltinModule?.('node:path')
+
+  function storage(id) {
+    if (!fs || !path) throw new Error('node filesystem modules are unavailable')
+    const home = path.resolve(globalThis.process.env.HERMES_HOME || `${globalThis.process.env.HOME}/.hermes`)
+    const dir = path.join(home, 'plugin-data', 'foundation', 'diagrams')
+    const components = home.split(path.sep).filter(Boolean)
+    let current = path.parse(home).root
+    for (const part of [...components, 'plugin-data', 'foundation', 'diagrams']) {
+      current = path.join(current, part)
+      const stat = fs.lstatSync(current)
+      if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error('unsafe diagram storage directory')
+    }
+    return { home, dir, tree: path.join(dir, `${id}.json`), review: path.join(dir, `${id}.review.json`) }
+  }
+
+  function regularFile(file, missingAllowed = false) {
+    try {
+      const stat = fs.lstatSync(file)
+      if (stat.isSymbolicLink() || !stat.isFile()) throw new Error('unsafe file destination')
+      return fs.readFileSync(file)
+    } catch (error) {
+      if (missingAllowed && error.code === 'ENOENT') return null
+      throw error
+    }
+  }
+
+  function validTree(tree) {
+    if (tree.version !== 1 || tree.type !== 'tree' || typeof tree.title !== 'string' || !tree.title.trim() || tree.title.length > 4096 || !tree.body || !Array.isArray(tree.body.nodes) || tree.body.nodes.length === 0 || tree.body.nodes.length > 1000) throw new Error('invalid logic tree document')
+    const nodes = tree.body.nodes
+    const byId = new Map()
+    for (const node of nodes) {
+      if (!node || typeof node.id !== 'string' || node.id.length === 0 || node.id.length > 128 || /[\u0000-\u001f\u007f-\u009f]/u.test(node.id) || typeof node.label !== 'string' || !node.label.trim() || node.label.length > 4096 || !(node.parent === null || typeof node.parent === 'string')) throw new Error('invalid logic tree node')
+      if (byId.has(node.id)) throw new Error(`duplicate node id: ${node.id}`)
+      byId.set(node.id, node)
+    }
+    const roots = nodes.filter(node => node.parent === null)
+    if (roots.length !== 1) throw new Error('logic tree must have exactly one root')
+    for (const node of nodes) if (node.parent !== null && !byId.has(node.parent)) throw new Error(`parent does not exist: ${node.id} -> ${node.parent}`)
+    for (const node of nodes) {
+      let cursor = node
+      const visited = new Set()
+      let depth = 0
+      while (cursor) {
+        if (visited.has(cursor.id)) throw new Error(`cycle detected at node ${cursor.id}`)
+        visited.add(cursor.id)
+        if (++depth > 64) throw new Error('tree depth limit exceeded (max 64)')
+        cursor = cursor.parent === null ? null : byId.get(cursor.parent)
+      }
+    }
+    return nodes
+  }
+
+  function parseReview(bytes, ids) {
+    if (bytes === null) return { marks: {}, snapshot: null }
+    const review = JSON.parse(bytes.toString('utf8'))
+    if (!review || review.version !== 1 || !review.marks || typeof review.marks !== 'object' || Array.isArray(review.marks) || Object.values(review.marks).some(mark => !['agree', 'object', 'hold'].includes(mark))) throw new Error('invalid review result')
+    return { marks: Object.fromEntries(Object.entries(review.marks).filter(([id]) => ids.has(id))), snapshot: bytes.toString('base64') }
+  }
 
   function load(arg) {
     const id = arg.trim()
-    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id)) {
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) {
       return { id, error: 'usage: /tree-review <ID>', nodes: [], marks: {}, selected: 0, collapsed: [], dirty: false }
     }
     try {
-      const fs = globalThis.process?.getBuiltinModule?.('node:fs')
-      if (!fs) throw new Error('node:fs is unavailable')
-      const home = globalThis.process.env.HERMES_HOME || `${globalThis.process.env.HOME}/.hermes`
-      const path = `${home}/plugin-data/foundation/diagrams/${id}.json`
-      const tree = JSON.parse(fs.readFileSync(path, 'utf8'))
-      if (tree.version !== 1 || tree.type !== 'tree' || !tree.body || !Array.isArray(tree.body.nodes)) throw new Error('invalid logic tree document')
-      const nodes = tree.body.nodes
-      const ids = new Set(nodes.map(node => node.id))
-      if (nodes.some(node => typeof node.id !== 'string' || typeof node.label !== 'string' || (node.parent !== null && !ids.has(node.parent)))) throw new Error('invalid logic tree nodes')
-      let marks = {}
-      try {
-        const review = JSON.parse(fs.readFileSync(`${home}/plugin-data/foundation/diagrams/${id}.review.json`, 'utf8'))
-        if (review.version === 1 && review.marks && typeof review.marks === 'object' && !Array.isArray(review.marks)) {
-          marks = Object.fromEntries(Object.entries(review.marks).filter(([nodeId, mark]) => ids.has(nodeId) && ['agree', 'object', 'hold'].includes(mark)))
-        }
-      } catch {}
-      return { id, home, nodes, marks, selected: 0, collapsed: [], dirty: false, error: '' }
+      const files = storage(id)
+      const tree = JSON.parse(regularFile(files.tree).toString('utf8'))
+      const nodes = validTree(tree)
+      const parsedReview = parseReview(regularFile(files.review, true), new Set(nodes.map(node => node.id)))
+      return { id, home: files.home, nodes, marks: parsedReview.marks, reviewSnapshot: parsedReview.snapshot, selected: 0, collapsed: [], dirty: false, error: '' }
     } catch (error) {
       return { id, nodes: [], marks: {}, selected: 0, collapsed: [], dirty: false, error: String(error) }
     }
@@ -51,19 +99,24 @@ export default function register(sdk) {
   }
 
   function save(state) {
+    let temp
     try {
-      const fs = globalThis.process?.getBuiltinModule?.('node:fs')
-      if (!fs) throw new Error('node:fs is unavailable')
-      const dir = `${state.home}/plugin-data/foundation/diagrams`
-      const target = `${dir}/${state.id}.review.json`
-      const temp = `${target}.${globalThis.process.pid}.${Date.now()}.tmp`
+      const files = storage(state.id)
+      const current = regularFile(files.review, true)
+      const currentSnapshot = current === null ? null : current.toString('base64')
+      if (currentSnapshot !== state.reviewSnapshot) throw new Error('review result changed externally; reload before saving')
+      if (current !== null) parseReview(current, new Set(state.nodes.map(node => node.id)))
+      temp = `${files.review}.${globalThis.process.pid}.${Date.now()}.tmp`
       fs.writeFileSync(temp, JSON.stringify({ version: 1, marks: state.marks }), { flag: 'wx', mode: 0o600 })
-      try { fs.renameSync(temp, target) } catch (error) {
-        try { fs.unlinkSync(temp) } catch {}
-        throw error
-      }
-      return null
+      const beforeRename = regularFile(files.review, true)
+      const beforeRenameSnapshot = beforeRename === null ? null : beforeRename.toString('base64')
+      if (beforeRenameSnapshot !== state.reviewSnapshot) throw new Error('review result changed externally; reload before saving')
+      fs.renameSync(temp, files.review)
+      return { ...state, reviewSnapshot: fs.readFileSync(files.review).toString('base64'), dirty: false, error: '' }
     } catch (error) {
+      if (temp) {
+        try { fs.unlinkSync(temp) } catch {}
+      }
       return { ...state, error: `保存できない: ${String(error)}` }
     }
   }

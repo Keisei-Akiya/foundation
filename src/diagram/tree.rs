@@ -183,7 +183,6 @@ pub(super) fn run(args: &[String]) -> Result<(String, i32), (i32, String)> {
             }
             let id = &args[2];
             validate_id(id)?;
-            read(id)?;
             match review_marks(id)? {
                 None => Ok(("unanswered".into(), 3)),
                 Some(Err(())) => Ok(("corrupt".into(), 4)),
