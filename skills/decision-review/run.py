@@ -46,31 +46,40 @@ def make_regions(path: Path, text: str) -> list[Region]:
     ]
 
 
+def make_location_question(
+    predicate: dict[str, Any],
+    choices: list[dict[str, str]],
+    has_unknown: bool,
+) -> dict[str, Any]:
+    principle = predicate["name"]
+    return {
+        "name": f"{principle}_location",
+        "type": "choice",
+        "instructions": (
+            f"{predicate['instructions']} 最も当てはまる行を一つ選ぶ。確率が低くても一つ選ぶ。"
+            "問題の有無は別の predicate 回答で示す。"
+            + ("該当行を特定できない、または該当箇所がない場合は unknown を選ぶ。" if has_unknown else "")
+        ),
+        "choices": choices,
+    }
+
+
 def make_questions(region: Region, principles: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, tuple[str, str]]]:
-    questions: list[dict[str, Any]] = []
-    names: dict[str, tuple[str, str]] = {}
     lines = region.text.splitlines()
+    has_unknown = len(lines) < 2
     choices = [
         {"value": f"{region.path}:L{region.start + offset}", "description": f"{region.path}:L{region.start + offset} — {line!r}"}
         for offset, line in enumerate(lines)
-    ]
-    if len(lines) < 2:
-        choices.append({"value": UNKNOWN, "description": "該当行を特定できない、または該当箇所がない。"})
-    for predicate in principles:
-        principle = predicate["name"]
-        choice_name = f"{principle}_location"
-        names[principle] = (principle, "predicate")
-        questions.append({
-            "name": choice_name,
-            "type": "choice",
-            "instructions": (
-                f"{predicate['instructions']} 最も当てはまる行を一つ選ぶ。確率が低くても一つ選ぶ。"
-                "問題の有無は別の predicate 回答で示す。"
-                + ("該当行を特定できない、または該当箇所がない場合は unknown を選ぶ。" if len(lines) < 2 else "")
-            ),
-            "choices": choices,
-        })
-        names[choice_name] = (principle, "location")
+    ] + ([{"value": UNKNOWN, "description": "該当行を特定できない、または該当箇所がない。"}] if has_unknown else [])
+    questions = [make_location_question(predicate, choices, has_unknown) for predicate in principles]
+    names = {
+        name: (principle["name"], kind)
+        for principle in principles
+        for name, kind in (
+            (principle["name"], "predicate"),
+            (f"{principle['name']}_location", "location"),
+        )
+    }
     return questions, names
 
 
@@ -260,12 +269,6 @@ def validate_answers(normalized: NormalizedAnswers, questions: list[dict[str, An
     valid = {name: answer for name, answer, _ in checked if answer is not None}
     issues = (*normalized.issues, *duplicate_issues, *(issue for _, _, answer_issues in checked for issue in answer_issues))
     return valid, issues
-
-
-def extract_answers(provider: str, response: object, questions: list[dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], list[str]]:
-    normalized = normalize_answers(provider, response, questions)
-    valid, issues = validate_answers(normalized, questions)
-    return valid, list(issues)
 
 
 def build_input(region: Region) -> str:
