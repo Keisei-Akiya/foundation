@@ -13,6 +13,24 @@
     ]
   },
   "type": {
+    "flow": {
+      "name": "diagram_type",
+      "type": "choice",
+      "instructions": "flow 分類の依頼を、実装済みの図型で表せるか判断する。登場者間の順序付きメッセージなら sequence を選び、手順や状態遷移なら none を選ぶ。",
+      "choices": [
+        {"value": "sequence", "description": "登場者間のやり取りを順序付きメッセージで表すシーケンス図"},
+        {"value": "none", "description": "sequence では意味を保てない、または情報不足"}
+      ]
+    },
+    "data": {
+      "name": "diagram_type",
+      "type": "choice",
+      "instructions": "data 分類の依頼を、実装済みの図型で表せるか判断する。日付順の出来事と経過なら timeline を選び、それ以外は none を選ぶ。",
+      "choices": [
+        {"value": "timeline", "description": "日付順の出来事と経過を表すタイムライン"},
+        {"value": "none", "description": "timeline では意味を保てない、または情報不足"}
+      ]
+    },
     "hierarchy": {
       "name": "diagram_type",
       "type": "choice",

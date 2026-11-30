@@ -57,6 +57,37 @@ export default function register(sdk) {
     return nodes
   }
 
+  function validText(value) {
+    return typeof value === 'string' && value.trim().length > 0 && Buffer.byteLength(value, 'utf8') <= 4096 && !/[\u0000-\u001f\u007f-\u009f✔⚠]/u.test(value)
+  }
+
+  function validEventDocument(document) {
+    const sequence = document?.type === 'sequence'
+    const timeline = document?.type === 'timeline'
+    const documentKeys = ['version', 'type', 'title', 'body']
+    const bodyKeys = sequence ? ['participants', 'events'] : ['events']
+    if (document?.version !== 1 || (!sequence && !timeline) || Object.keys(document).some(key => !documentKeys.includes(key)) || !validText(document.title) || !document.body || Object.keys(document.body).some(key => !bodyKeys.includes(key))) throw new Error('invalid sequence or timeline document')
+    const events = document.body.events
+    if (!Array.isArray(events) || events.length > 1000) throw new Error('invalid diagram events')
+    const ids = new Set()
+    if (sequence) {
+      const participants = document.body.participants
+      if (!Array.isArray(participants) || participants.length === 0 || participants.length > 1000 || participants.some(name => !validText(name)) || new Set(participants).size !== participants.length) throw new Error('invalid sequence participants')
+      for (const event of events) {
+        if (!event || !validText(event.id) || !validText(event.from) || !validText(event.to) || !participants.includes(event.from) || !participants.includes(event.to) || event.from === event.to || !validText(event.message) || ids.has(event.id)) throw new Error('invalid sequence event')
+        ids.add(event.id)
+      }
+    } else {
+      let previousDate = ''
+      for (const event of events) {
+        if (!event || !validText(event.id) || !validText(event.date) || !validText(event.label) || ids.has(event.id) || (previousDate && previousDate > event.date)) throw new Error('invalid timeline event order or content')
+        ids.add(event.id)
+        previousDate = event.date
+      }
+    }
+    return document
+  }
+
   function parseReview(bytes, ids) {
     if (bytes === null) return { marks: {}, snapshot: null }
     const review = JSON.parse(bytes.toString('utf8'))
@@ -83,9 +114,13 @@ export default function register(sdk) {
       const files = storage(id)
       const treeBytes = regularFile(files.tree)
       const tree = JSON.parse(treeBytes.toString('utf8'))
+      if (tree?.type === 'sequence' || tree?.type === 'timeline') {
+        const document = validEventDocument(tree)
+        return { id, type: document.type, title: document.title, participants: document.body.participants || [], events: document.type === 'timeline' ? [...document.body.events].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)) : document.body.events, selected: 0, error: '' }
+      }
       const nodes = validTree(tree)
       const parsedReview = parseReview(regularFile(files.review, true), new Set(nodes.map(node => node.id)))
-      return { id, home: files.home, nodes, treeSnapshot: treeBytes.toString('base64'), marks: parsedReview.marks, reviewSnapshot: parsedReview.snapshot, selected: 0, collapsed: [], dirty: false, error: '' }
+      return { id, type: 'tree', nodes, treeSnapshot: treeBytes.toString('base64'), marks: parsedReview.marks, reviewSnapshot: parsedReview.snapshot, selected: 0, collapsed: [], dirty: false, error: '' }
     } catch (error) {
       return { id, nodes: [], marks: {}, selected: 0, collapsed: [], dirty: false, error: String(error) }
     }
@@ -143,6 +178,13 @@ export default function register(sdk) {
     init: load,
     reduce(state, { ch, key }) {
       if (key?.escape || ch === 'q') return null
+      if (state.error && state.type !== 'tree' && state.type !== 'sequence' && state.type !== 'timeline') return state
+      if (state.type === 'sequence' || state.type === 'timeline') {
+        const count = state.events.length
+        if (key?.upArrow) return { ...state, selected: Math.max(0, state.selected - 1) }
+        if (key?.downArrow || key?.wheelDown) return key?.wheelDown ? state : { ...state, selected: Math.min(Math.max(0, count - 1), state.selected + 1) }
+        return state
+      }
       if (state.error && !state.nodes.length) return state
       const rows = visibleNodes(state)
       const selected = rows[state.selected]
@@ -175,10 +217,19 @@ export default function register(sdk) {
       return state
     },
     render({ state, t }) {
-      const rows = visibleNodes(state)
-      const content = [h(Text, { key: 'title', bold: true, color: t.color.label }, `ロジックツリー: ${state.id || '(IDなし)'}`)]
-      if (state.error && !state.nodes.length) content.push(h(Text, { key: 'load-error', color: t.color.error }, `読み込めない: ${state.error}`))
-      else {
+      const eventDiagram = state.type === 'sequence' || state.type === 'timeline'
+      const rows = eventDiagram ? [] : visibleNodes(state)
+      const content = [h(Text, { key: 'title', bold: true, color: t.color.label }, eventDiagram ? `${state.type === 'sequence' ? 'シーケンス図' : 'タイムライン'}: ${state.title}` : `ロジックツリー: ${state.id || '(IDなし)'}`)]
+      if (state.error && !eventDiagram && !state.nodes?.length) content.push(h(Text, { key: 'load-error', color: t.color.error }, `読み込めない: ${state.error}`))
+      else if (eventDiagram) {
+        if (state.type === 'sequence') content.push(h(Text, { key: 'participants', color: t.color.muted }, `参加者: ${state.participants.join(' | ')}`))
+        for (const [index, event] of state.events.entries()) {
+          const line = state.type === 'sequence' ? `${event.from} → ${event.to}: ${event.message}` : `${event.date} | ${event.label}`
+          content.push(h(Text, { key: event.id, color: index === state.selected ? t.color.primary : t.color.text }, `${index === state.selected ? '›' : ' '} ${line}`))
+        }
+        if (state.error) content.push(h(Text, { key: 'error', color: t.color.error }, state.error))
+        content.push(h(Text, { key: 'help', color: t.color.muted }, '↑↓ 移動  q/Esc 閉じる'))
+      } else {
         for (const [index, row] of rows.entries()) {
           const mark = state.marks[row.id]
           const marker = mark === 'agree' ? '✓' : mark === 'object' ? '×' : mark === 'hold' ? '…' : ' '

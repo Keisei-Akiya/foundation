@@ -30,6 +30,10 @@ function writeTree(id, nodes = [{ id: 'root', label: 'Root', parent: null }, { i
   fs.writeFileSync(path.join(diagrams, `${id}.json`), JSON.stringify({ version: 1, type: 'tree', title: 'Test tree', body: { nodes } }))
 }
 
+function writeDocument(id, document) {
+  fs.writeFileSync(path.join(diagrams, `${id}.json`), JSON.stringify(document))
+}
+
 function reduce(state, ch, key = {}) {
   return app.reduce(state, { ch, key: sdkKey(key) })
 }
@@ -172,6 +176,56 @@ test('duplicate IDs, cycles, and invalid root structure are rejected', () => {
     writeTree(id, entry.nodes)
     assert.match(app.init(id).error, entry.error)
   }
+})
+
+test('sequence and timeline render their validated events in stored order and navigate read-only', () => {
+  const sequenceId = 'sequence-widget'
+  writeDocument(sequenceId, { version: 1, type: 'sequence', title: '注文の流れ', body: { participants: ['利用者', 'API'], events: [
+    { id: 'send', from: '利用者', to: 'API', message: '注文する' },
+    { id: 'reply', from: 'API', to: '利用者', message: '受付済み' },
+  ] } })
+  let sequence = app.init(sequenceId)
+  assert.equal(sequence.error, '')
+  assert.equal(sequence.type, 'sequence')
+  assert.equal(reduce(sequence, '', { downArrow: true }).selected, 1)
+  const sequenceView = JSON.stringify(app.render({ state: sequence, t: { color: { label: '', error: 'error', primary: '', text: '', muted: '' } } }))
+  assert.ok(sequenceView.indexOf('注文する') < sequenceView.indexOf('受付済み'))
+  assert.match(sequenceView, /利用者 → API/)
+  assert.equal(reduce(sequence, 'a').dirty, undefined)
+
+  const timelineId = 'timeline-widget'
+  writeDocument(timelineId, { version: 1, type: 'timeline', title: '出来事', body: { events: [
+    { id: 'first', date: '2024-01', label: '開始' },
+    { id: 'second', date: '2024-02', label: '完了' },
+  ] } })
+  const timeline = app.init(timelineId)
+  assert.equal(timeline.error, '')
+  assert.equal(timeline.type, 'timeline')
+  const timelineView = JSON.stringify(app.render({ state: timeline, t: { color: { label: '', error: 'error', primary: '', text: '', muted: '' } } }))
+  assert.ok(timelineView.indexOf('2024-01') < timelineView.indexOf('2024-02'))
+  assert.match(timelineView, /2024-01 \| 開始/)
+})
+
+test('invalid event diagrams are rejected without altering tree review behavior', () => {
+  const id = 'timeline-invalid-order'
+  writeDocument(id, { version: 1, type: 'timeline', title: 'Invalid', body: { events: [
+    { id: 'later', date: '2024-02', label: '後' },
+    { id: 'earlier', date: '2024-01', label: '前' },
+  ] } })
+  const invalid = app.init(id)
+  assert.match(invalid.error, /invalid timeline event order or content/)
+  assert.match(JSON.stringify(app.render({ state: invalid, t: { color: { label: '', error: 'error', primary: '', text: '', muted: '' } } })), /読み込めない/)
+
+  writeDocument(id, { version: 1, type: 'timeline', title: 'Invalid', body: { events: [
+    { id: 'large-japanese', date: '2024-01', label: '日'.repeat(1400) },
+  ] } })
+  assert.match(app.init(id).error, /invalid timeline event order or content/)
+
+  const treeId = 'tree-regression-after-event-support'
+  writeTree(treeId)
+  const treeState = app.init(treeId)
+  assert.equal(treeState.type, 'tree')
+  assert.equal(reduce(treeState, 'a').marks.root, 'agree')
 })
 
 test('normal save and reload persists marks', () => {
