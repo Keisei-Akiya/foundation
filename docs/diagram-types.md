@@ -21,6 +21,7 @@
 | --- | --- | --- |
 | `tree` | `src/diagram/tree.rs` | 階層・論理の筋道 |
 | `table` | `src/diagram/table.rs` | 対比・比較マトリクス |
+| `flow` | `src/diagram/flow.rs` | 手順・状態遷移・分岐 |
 
 判断モデルの型選択は #177 の担当範囲である。
 選択肢を更新するときは `table` を「対比」分類に含める。
