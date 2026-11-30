@@ -55,6 +55,10 @@ fn fixture(name: &str) -> Fixture {
 fn hook_payload(payload: &Value) -> Value {
     let mut child = Command::new(env!("CARGO_BIN_EXE_foundation"))
         .arg("push-rebase")
+        .env("GIT_AUTHOR_NAME", "t")
+        .env("GIT_AUTHOR_EMAIL", "t@example.com")
+        .env("GIT_COMMITTER_NAME", "t")
+        .env("GIT_COMMITTER_EMAIL", "t@example.com")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
