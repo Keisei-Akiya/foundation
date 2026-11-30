@@ -31,7 +31,7 @@ def make_fake_foundation(directory: Path) -> Path:
         "for q in payload['questions']:\n"
         " name=q['name']; kind=q['type']\n"
         " if os.environ.get('FAKE_PARTIAL') and name.endswith('_location'): continue\n"
-        " if kind=='predicate': a={'type':'noul','noul':0.0} if format_kind=='dict' else {'name':name,'type':'predicate','probability':0.0}\n"
+        " if kind=='predicate': a={'type':'noul','noul':1.0 if os.environ.get('FAKE_LOW') else 0.0} if format_kind=='dict' else {'name':name,'type':'predicate','probability':1.0 if os.environ.get('FAKE_LOW') else 0.0}\n"
         " else:\n"
         "  ids=[c['value'] for c in q['choices']]; selected=ids[0]\n"
         "  a={'type':'choice','choice':selected,'confidence':1.0,'probabilities':{x:(1.0 if x==selected else 0.0) for x in ids}} if format_kind=='dict' else {'name':name,'type':'choice','choice':selected,'probabilities':[{'value':x,'probability':(1.0 if x==selected else 0.0)} for x in ids]}\n"
@@ -52,7 +52,7 @@ def make_fake_foundation(directory: Path) -> Path:
     return executable
 
 
-def run_review(tmp_path: Path, provider: str | None, text: str, *, partial: bool = False, exit_code: int = 0, mode: str = "", format_kind: str = "dict") -> tuple[subprocess.CompletedProcess[str], list[dict[str, Any]]]:
+def run_review(tmp_path: Path, provider: str | None, text: str, *, partial: bool = False, exit_code: int = 0, mode: str = "", format_kind: str = "dict", low_probability: bool = False) -> tuple[subprocess.CompletedProcess[str], list[dict[str, Any]]]:
     tmp_path.mkdir(parents=True, exist_ok=True)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -60,7 +60,7 @@ def run_review(tmp_path: Path, provider: str | None, text: str, *, partial: bool
     source = tmp_path / "input.src"
     source.write_text(text, encoding="utf-8")
     capture = tmp_path / "capture.jsonl"
-    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_CAPTURE": str(capture), "FAKE_PARTIAL": "1" if partial else "", "FAKE_EXIT": str(exit_code), "FAKE_MODE": mode, "FAKE_FORMAT": format_kind, "TMPDIR": str(tmp_path)}
+    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_CAPTURE": str(capture), "FAKE_PARTIAL": "1" if partial else "", "FAKE_EXIT": str(exit_code), "FAKE_MODE": mode, "FAKE_FORMAT": format_kind, "FAKE_LOW": "1" if low_probability else "", "TMPDIR": str(tmp_path)}
     command = [sys.executable, "-I", str(RUN_SCRIPT)]
     if provider is not None:
         command.extend(("--provider", provider))
@@ -270,3 +270,44 @@ def test_malformed_json_is_unconfirmed_and_installed_skill_works_outside_repo(tm
     result = subprocess.run([sys.executable, "-I", str(installed / "run.py"), str(source)], cwd=tmp_path, env=env, check=False, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert "installed.txt" in result.stdout
+
+
+def test_next_steps_are_stdout_suffix_and_include_every_principle(tmp_path: Path) -> None:
+    result, _ = run_review(tmp_path, "openai", "alpha\\nbeta\\n")
+    assert result.returncode == 0, result.stderr
+    principles = json.loads((SKILL / "questions.json").read_text(encoding="utf-8"))["dev"]
+    common = [
+        "次の手順:",
+        "1. 各原則の chosen の行と前後を実際に読む。",
+        "2. 下記の原則別の確認内容に従い、問題かどうかを自分で判断する。",
+        "3. 問題なら修正案を出す。問題でなければ理由を一言添えて無視する。",
+        "確率と選択位置は問題の証明ではない。判断結果だけで commit や push を止めない。",
+    ]
+    expected = common + [f"{item['name']}: {item['next']}" for item in principles]
+    assert result.stdout.splitlines()[-len(expected):] == expected
+
+
+def test_next_steps_are_absent_for_empty_input_and_unreviewed_nonzero(tmp_path: Path) -> None:
+    empty, _ = run_review(tmp_path / "empty", "openai", "")
+    failed, _ = run_review(tmp_path / "failed", "openai", "alpha", exit_code=2)
+    assert "次の手順:" not in empty.stdout
+    assert "次の手順:" not in failed.stdout
+    assert failed.returncode != 0
+
+
+def test_next_steps_do_not_depend_on_probability(tmp_path: Path) -> None:
+    usual, _ = run_review(tmp_path / "usual", "openai", "alpha", low_probability=False)
+    low, _ = run_review(tmp_path / "low", "openai", "alpha", low_probability=True)
+    assert usual.returncode == low.returncode == 0
+    usual_steps = usual.stdout[usual.stdout.index("次の手順:"):]
+    low_steps = low.stdout[low.stdout.index("次の手順:"):]
+    assert usual_steps == low_steps
+    assert sum(line.count(": ") for line in low_steps.splitlines()[5:]) == 6
+    assert "predicate: 0.0" in usual.stdout
+    assert "predicate: 1.0" in low.stdout
+
+
+def test_decide_spec_excludes_next_metadata(tmp_path: Path) -> None:
+    _, captured = run_review(tmp_path, "openai", "alpha")
+    assert captured
+    assert all("next" not in question for question in captured[0]["questions"])

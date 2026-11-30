@@ -281,7 +281,11 @@ def build_input(region: Region) -> str:
 def build_region_spec(region: Region, principles: list[dict[str, Any]]) -> str:
     generated, _ = make_questions(region, principles)
     questions = [
-        {**question, "instructions": question["instructions"] + " 対象領域は入力中に明示した一つの候補領域に限る。"}
+        {
+            "name": question["name"],
+            "type": question["type"],
+            "instructions": question["instructions"] + " 対象領域は入力中に明示した一つの候補領域に限る。",
+        }
         for question in principles
     ] + generated
     return json.dumps({"input": build_input(region), "questions": questions}, ensure_ascii=False)
@@ -463,6 +467,17 @@ def outcome_errors(outcomes: tuple[RegionOutcome, ...]) -> tuple[str, ...]:
     )
 
 
+def render_next_steps(principles: list[dict[str, Any]]) -> tuple[str, ...]:
+    return (
+        "次の手順:",
+        "1. 各原則の chosen の行と前後を実際に読む。",
+        "2. 下記の原則別の確認内容に従い、問題かどうかを自分で判断する。",
+        "3. 問題なら修正案を出す。問題でなければ理由を一言添えて無視する。",
+        "確率と選択位置は問題の証明ではない。判断結果だけで commit や push を止めない。",
+        *(f"{principle['name']}: {principle['next']}" for principle in principles),
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input_file", type=Path)
@@ -511,6 +526,8 @@ def main() -> int:
         print(f"入力: {args.input_file.resolve()}")
         print("JSONには全ての候補確率を含む。stdoutの候補表示は各原則の上位3行のみである。")
         print("\n".join(line for outcome in outcomes if isinstance(outcome, Reviewed) for line in render_region_display(outcome.summary)))
+    if successful:
+        print("\n".join(render_next_steps(principles)))
     return outcome_exit_code(outcomes)
 
 
