@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills" / "decision-review"
 RUN_SCRIPT = SKILL / "run.py"
 SPEC_SCRIPT = SKILL / "spec.py"
+FAKE_FOUNDATION = ROOT / "tests" / "fixtures" / "fake_foundation.py"
 
 
 def run_spec(kind: str, source: Path) -> subprocess.CompletedProcess[str]:
@@ -18,36 +19,7 @@ def run_spec(kind: str, source: Path) -> subprocess.CompletedProcess[str]:
 
 def make_fake_foundation(directory: Path) -> Path:
     executable = directory / "foundation"
-    executable.write_text(
-        "#!/usr/bin/env python3\n"
-        "import json, os, pathlib, sys\n"
-        "payload=json.loads(sys.stdin.read())\n"
-        "path=pathlib.Path(os.environ['FAKE_CAPTURE'])\n"
-        "provider=sys.argv[sys.argv.index('--provider')+1] if '--provider' in sys.argv else None\n"
-        "format_kind={'typesafe':'dict','microsoft':'dict','openai':'list','openai-codex':'list'}.get(provider, os.environ.get('FAKE_FORMAT','dict'))\n"
-        "payload['_argv']=sys.argv[1:]\n"
-        "with path.open('a', encoding='utf-8') as f: f.write(json.dumps(payload, ensure_ascii=False)+'\\n')\n"
-        "answers={} if format_kind=='dict' else []\n"
-        "for q in payload['questions']:\n"
-        " name=q['name']; kind=q['type']\n"
-        " if os.environ.get('FAKE_PARTIAL') and name.endswith('_location'): continue\n"
-        " if kind=='predicate': a={'type':'noul','noul':1.0 if os.environ.get('FAKE_LOW') else 0.0} if format_kind=='dict' else {'name':name,'type':'predicate','probability':1.0 if os.environ.get('FAKE_LOW') else 0.0}\n"
-        " else:\n"
-        "  ids=[c['value'] for c in q['choices']]; selected=ids[0]\n"
-        "  a={'type':'choice','choice':selected,'confidence':1.0,'probabilities':{x:(1.0 if x==selected else 0.0) for x in ids}} if format_kind=='dict' else {'name':name,'type':'choice','choice':selected,'probabilities':[{'value':x,'probability':(1.0 if x==selected else 0.0)} for x in ids]}\n"
-        " if isinstance(answers,dict): answers[name]=a\n"
-        " else: answers.append(a)\n"
-        "mode=os.environ.get('FAKE_MODE','')\n"
-        "if mode=='duplicate_answer' and isinstance(answers,list): answers.append(answers[0].copy())\n"
-        "if mode=='duplicate_probability' and isinstance(answers,list):\n"
-        " a=next(x for x in answers if x['type']=='choice'); a['probabilities'].append(a['probabilities'][0].copy())\n"
-        "if mode=='invalid_probability':\n"
-        " a=next(x for x in answers if x['type']=='predicate'); a['probability']=1.2\n"
-        "if mode=='unknown_metadata': answers.append({'name':'metadata','type':'metadata','value':'ignored'})\n"
-        "print('not json' if mode=='malformed_json' else json.dumps({'answers':answers,'metadata':{'ignored':True}}, ensure_ascii=False))\n"
-        "sys.exit(int(os.environ.get('FAKE_EXIT','0')))\n",
-        encoding="utf-8",
-    )
+    shutil.copy2(FAKE_FOUNDATION, executable)
     executable.chmod(0o755)
     return executable
 
