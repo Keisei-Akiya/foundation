@@ -448,3 +448,16 @@ fn rejects_removed_enable_options() {
         assert!(stderr.contains(&format!("unknown argument: {option}")));
     }
 }
+
+#[test]
+fn shipped_widget_has_the_name_and_marker_install_sh_requires() {
+    let widget = fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/adapters/hermes/widgets/foundation-diagram.mjs"
+    ))
+    .unwrap();
+    assert_eq!(
+        widget.lines().next().unwrap(),
+        "// Managed by foundation. Do not edit this copy."
+    );
+}

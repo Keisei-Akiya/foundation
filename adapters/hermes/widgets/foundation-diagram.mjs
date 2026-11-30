@@ -1,6 +1,6 @@
+// Managed by foundation. Do not edit this copy.
 // File reads inside widgets and Esc delivery during IME composition remain unverified on the real TUI.
 // The widget keeps edits in memory until an explicit save.
-// Managed by foundation. Do not edit this copy.
 export default function register(sdk) {
   const { Text, Dialog, defineWidgetApp, h } = sdk
   const fs = globalThis.process?.getBuiltinModule?.('node:fs')

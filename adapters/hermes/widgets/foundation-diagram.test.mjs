@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import register from './logic-tree-review.mjs'
+import register from './foundation-diagram.mjs'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'foundation-tree-review-'))
 process.env.HERMES_HOME = root
