@@ -188,6 +188,163 @@ fi
 HERMES_HOME="$hermes_home" hermes plugins enable foundation \
   || die "enabling the native plugin failed (the install itself is complete)"
 
+# Keep user-maintained targets outside the replaceable release tree.
+prune_config="$HOME/.config/foundation/prune-repositories"
+mkdir -p "$(dirname "$prune_config")"
+legacy_migration_ok=1
+legacy_script="$HOME/bin/foundation-prune"
+if [ ! -f "$prune_config" ] && [ -f "$legacy_script" ]; then
+  if python3 -I - "$legacy_script" "$prune_config" <<'PY'
+import os, re, subprocess, sys
+source, destination = sys.argv[1:]
+targets = []
+ambiguous = False
+with open(source, encoding="utf-8") as legacy:
+    for number, raw in enumerate(legacy, 1):
+        line = raw.rstrip("\n")
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if not re.match(r"^\s*cd(?:\s|$)", line):
+            continue
+        if line.strip() in ("cd /", "cd -- /"):
+            continue
+        match = re.fullmatch(r"\s*cd(?: --)? (?:'(/[^'\n]*)'|\"(/[^\"\n]*)\"|(/[^\s;&|<>`$()\\]+))\s*", line)
+        if not match:
+            ambiguous = True
+            print(f"install.sh: warning: ambiguous legacy prune command at {source}:{number}; review it and add absolute Git repository paths to {destination}; legacy cron will be preserved", file=sys.stderr)
+            continue
+        unquoted = match.group(3)
+        if unquoted is not None and any(char in unquoted for char in "*?[]"):
+            ambiguous = True
+            print(f"install.sh: warning: ambiguous legacy prune command at {source}:{number}; review it and add absolute Git repository paths to {destination}; legacy cron will be preserved", file=sys.stderr)
+            continue
+        quoted_double = match.group(2)
+        if quoted_double is not None and any(char in quoted_double for char in "$`\\\\"):
+            ambiguous = True
+            print(f"install.sh: warning: ambiguous legacy prune command at {source}:{number}; review it and add absolute Git repository paths to {destination}; legacy cron will be preserved", file=sys.stderr)
+            continue
+        candidate_text = next(part for part in match.groups() if part is not None)
+        candidate = os.path.realpath(candidate_text)
+        if (not os.path.isdir(candidate)
+                or subprocess.run(["git", "-C", candidate, "rev-parse", "--show-toplevel"],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0):
+            continue
+        if candidate not in targets:
+            targets.append(candidate)
+if ambiguous or not targets:
+    if not targets and not ambiguous:
+        print(f"install.sh: warning: no valid Git repository target found in {source}; preserving legacy cron", file=sys.stderr)
+    raise SystemExit(1)
+with open(destination, "w", encoding="utf-8") as config:
+    config.write("".join(target + "\n" for target in targets))
+os.chmod(destination, 0o600)
+print(f"Migrated {len(targets)} legacy prune target(s) to {destination}")
+PY
+  then
+    :
+  else
+    legacy_migration_ok=0
+  fi
+elif [ ! -f "$prune_config" ]; then
+  : > "$prune_config"
+  chmod 0600 "$prune_config"
+fi
+chmod +x "$share_dir/scripts/foundation-prune.sh"
+if ! command -v crontab >/dev/null 2>&1; then
+  printf 'install.sh: warning: crontab unavailable; scheduled pruning was not registered\n' >&2
+else
+  cron_tmp="$tmp/crontab"
+  if crontab -l > "$cron_tmp" 2>"$tmp/crontab.stderr"; then
+    cron_available=1
+  elif grep -qi 'no crontab' "$tmp/crontab.stderr"; then
+    : > "$cron_tmp"
+    cron_available=1
+  else
+    printf 'install.sh: warning: could not read crontab; scheduled pruning was not registered\n' >&2
+    cron_available=0
+  fi
+  if [ "$cron_available" -eq 1 ] && [ "$legacy_migration_ok" -eq 1 ]; then
+    cron_dir="${XDG_STATE_HOME:-$HOME/.local/state}/foundation"
+    mkdir -p "$cron_dir"
+    if [ -s "$cron_tmp" ]; then
+      backup="$cron_dir/crontab.$(date +%Y%m%d%H%M%S).bak"
+      suffix=0
+      while [ -e "$backup" ]; do suffix=$((suffix + 1)); backup="$cron_dir/crontab.$(date +%Y%m%d%H%M%S).$suffix.bak"; done
+      cp -p "$cron_tmp" "$backup"
+      chmod 0600 "$backup"
+    fi
+    python3 -I - "$cron_tmp" "$tmp/crontab.new" "$share_dir/scripts/foundation-prune.sh" "$HOME" "$legacy_migration_ok" <<'PY'
+import shlex, sys
+source, destination, script, home, migration_ok = sys.argv[1:]
+if any(value in script for value in ("\n", "\r", "%")):
+    print("install.sh: unsupported newline or % in prune script path", file=sys.stderr)
+    raise SystemExit(1)
+def legacy_prune(line):
+    try:
+        fields = shlex.split(line, comments=False, posix=True)
+    except ValueError:
+        return False, False
+    if len(fields) not in (6, 9) or fields[:5] != ["30", "4", "*", "*", "*"]:
+        return False, False
+    executable = fields[5]
+    valid_names = {"~/bin/foundation-prune", home + "/bin/foundation-prune"}
+    if executable not in valid_names:
+        return False, False
+    has_log = len(fields) == 9
+    if has_log:
+        log_paths = {home + "/infra/logs/foundation-prune.log", "~/infra/logs/foundation-prune.log"}
+        if fields[6] != ">>" or fields[7] not in log_paths or fields[8] != "2>&1":
+            return False, False
+    return True, has_log
+lines = open(source, encoding="utf-8").read().splitlines()
+kept = []
+i = 0
+legacy_log = False
+while i < len(lines):
+    line = lines[i]
+    if line == "# foundation-prune" and i + 1 < len(lines):
+        following = lines[i + 1]
+        is_following_legacy, following_has_log = legacy_prune(following)
+        if is_following_legacy and migration_ok == "1":
+            legacy_log = legacy_log or following_has_log
+            i += 2
+            continue
+        try:
+            fields = shlex.split(following)
+        except ValueError:
+            fields = []
+        managed_log = (
+            len(fields) == 9
+            and fields[6:] == [">>", home + "/infra/logs/foundation-prune.log", "2>&1"]
+        )
+        if (
+            len(fields) in (6, 9)
+            and fields[:5] == ["30", "4", "*", "*", "*"]
+            and fields[5].endswith("/scripts/foundation-prune.sh")
+            and (len(fields) == 6 or managed_log)
+        ):
+            legacy_log = legacy_log or managed_log
+            i += 2
+            continue
+    is_legacy, has_log = legacy_prune(line)
+    if is_legacy and migration_ok == "1":
+        legacy_log = legacy_log or has_log
+        i += 1
+        continue
+    kept.append(line)
+    i += 1
+cron_command = "30 4 * * * " + shlex.quote(script)
+if legacy_log:
+    cron_command += " >> " + shlex.quote(home + "/infra/logs/foundation-prune.log") + " 2>&1"
+with open(destination, "w", encoding="utf-8") as output:
+    output.write("\n".join(kept + ["# foundation-prune", cron_command]) + "\n")
+PY
+    if ! crontab "$tmp/crontab.new" 2>"$tmp/crontab-install.stderr"; then
+      printf 'install.sh: warning: could not update crontab; scheduled pruning was not registered\n' >&2
+    fi
+  fi
+fi
+
 cat <<EOF
 The native plugin is enabled and the foundation skills directory is registered with Hermes. The hook allowlist and running gateway were not changed. Restart the gateway to apply the plugin and skills changes.
 To disable the plugin, run:

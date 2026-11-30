@@ -50,10 +50,74 @@ fn installs_archive_and_enables_hermes_plugin() {
     let root = &temp.0;
     let release = root.join("release");
     let payload = release.join("foundation");
-    let install_dir = root.join("hermes-home");
+    let install_dir = root.join("hermes home");
     let fake_bin = root.join("fake-bin");
     let hermes_log = root.join("hermes-args");
     let external_dirs_file = root.join("external-dirs.json");
+    let isolated_home = root.join("isolated-home");
+    let crontab_file = root.join("test-crontab");
+    fs::create_dir_all(&isolated_home).unwrap();
+    let git_repo = root.join("legacy-source");
+    let worktree = root.join("legacy worktree");
+    fs::create_dir_all(&git_repo).unwrap();
+    checked_output("git", &["init", git_repo.to_str().unwrap()], root);
+    checked_output(
+        "git",
+        &[
+            "-C",
+            git_repo.to_str().unwrap(),
+            "config",
+            "user.email",
+            "test@example.invalid",
+        ],
+        root,
+    );
+    checked_output(
+        "git",
+        &[
+            "-C",
+            git_repo.to_str().unwrap(),
+            "config",
+            "user.name",
+            "Test",
+        ],
+        root,
+    );
+    fs::write(git_repo.join("tracked"), "test\n").unwrap();
+    checked_output(
+        "git",
+        &["-C", git_repo.to_str().unwrap(), "add", "tracked"],
+        root,
+    );
+    checked_output(
+        "git",
+        &["-C", git_repo.to_str().unwrap(), "commit", "-m", "initial"],
+        root,
+    );
+    checked_output(
+        "git",
+        &[
+            "-C",
+            git_repo.to_str().unwrap(),
+            "worktree",
+            "add",
+            worktree.to_str().unwrap(),
+            "-b",
+            "legacy-worktree",
+        ],
+        root,
+    );
+    fs::create_dir_all(isolated_home.join("bin")).unwrap();
+    fs::write(
+        isolated_home.join("bin/foundation-prune"),
+        format!(
+            "cd /\ncd -- '{}'\ncd {}\ncd {}\n",
+            worktree.display(),
+            git_repo.display(),
+            git_repo.display()
+        ),
+    )
+    .unwrap();
 
     fs::create_dir_all(payload.join("bin")).unwrap();
     fs::create_dir_all(payload.join("adapters/hermes/plugin")).unwrap();
@@ -76,6 +140,17 @@ fn installs_archive_and_enables_hermes_plugin() {
         "// Managed by foundation. Do not edit this copy.\nexport default 'widget v1';\n",
     )
     .unwrap();
+    fs::create_dir_all(payload.join("scripts")).unwrap();
+    fs::write(
+        payload.join("scripts/foundation-prune.sh"),
+        "#!/bin/sh\nexit 0\n",
+    )
+    .unwrap();
+    fs::write(
+        &crontab_file,
+        format!("# unrelated foundation-prune note\n30 4 * * * /home/test/bin/foundation-prune-extra\n30 4 * * * {} >> {}/infra/logs/foundation-prune.log 2>&1\n30 4 * * * ~/bin/foundation-prune\n30 5 * * * {}/bin/foundation-prune >> {}/infra/logs/foundation-prune.log 2>&1\n", isolated_home.join("bin/foundation-prune").display(), isolated_home.display(), isolated_home.display(), isolated_home.display()),
+    )
+    .unwrap();
     checked_output(
         "chmod",
         &["+x", payload.join("bin/foundation").to_str().unwrap()],
@@ -96,6 +171,13 @@ fn installs_archive_and_enables_hermes_plugin() {
     .unwrap();
 
     fs::create_dir_all(&fake_bin).unwrap();
+    let fake_crontab = fake_bin.join("crontab");
+    fs::write(
+        &fake_crontab,
+        "#!/bin/sh\nif [ \"$1\" = -l ]; then [ -f \"$CRONTAB_TEST_FILE\" ] || { echo 'no crontab for test' >&2; exit 1; }; cat \"$CRONTAB_TEST_FILE\"; else [ \"${CRONTAB_FAIL_INSTALL:-}\" != 1 ] || exit 2; cp \"$1\" \"$CRONTAB_TEST_FILE\"; fi\n",
+    )
+    .unwrap();
+    checked_output("chmod", &["+x", fake_crontab.to_str().unwrap()], root);
     fs::write(&external_dirs_file, "[\"/existing/skills\"]\n").unwrap();
     let hermes = fake_bin.join("hermes");
     fs::write(
@@ -131,17 +213,17 @@ fn installs_archive_and_enables_hermes_plugin() {
     .unwrap();
 
     let base_url = format!("file://{}", release.display());
-    let path = format!(
-        "{}:{}",
-        fake_bin.display(),
-        std::env::var_os("PATH")
-            .unwrap_or_default()
-            .to_string_lossy()
-    );
+    let system_path = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .filter(|dir| !dir.to_string_lossy().contains("mise/shims"))
+        .collect::<Vec<_>>();
+    let system_path = std::env::join_paths(system_path).unwrap();
+    let path = format!("{}:{}", fake_bin.display(), system_path.to_string_lossy());
     let output = Command::new("sh")
         .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/install.sh"))
         .args(["--hermes-home", install_dir.to_str().unwrap()])
         .env("FOUNDATION_BASE_URL", &base_url)
+        .env("HOME", &isolated_home)
+        .env("CRONTAB_TEST_FILE", &crontab_file)
         .env("PATH", &path)
         .env("HERMES_TEST_LOG", &hermes_log)
         .env("HERMES_TEST_EXTERNAL_DIRS_FILE", &external_dirs_file)
@@ -209,6 +291,49 @@ fn installs_archive_and_enables_hermes_plugin() {
         fs::read_to_string(install_dir.join("config.yaml")).unwrap(),
         "plugins:\n  enabled:\n    - foundation\nother-setting: preserved\n"
     );
+    let cron_after_install = fs::read_to_string(&crontab_file).unwrap();
+    assert!(cron_after_install.contains("# unrelated foundation-prune note"));
+    assert!(cron_after_install.contains("/home/test/bin/foundation-prune-extra"));
+    assert_eq!(
+        cron_after_install
+            .lines()
+            .filter(|line| *line == "# foundation-prune")
+            .count(),
+        1
+    );
+    assert!(cron_after_install.contains(&format!(
+        "30 4 * * * '{}' >> {}/infra/logs/foundation-prune.log 2>&1",
+        install_dir
+            .join("foundation/scripts/foundation-prune.sh")
+            .display(),
+        isolated_home.display()
+    )));
+    assert!(cron_after_install.contains(&format!(
+        "30 5 * * * {}/bin/foundation-prune >> {}/infra/logs/foundation-prune.log 2>&1",
+        isolated_home.display(),
+        isolated_home.display()
+    )));
+    let cron_backups = fs::read_dir(isolated_home.join(".local/state/foundation"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .collect::<Vec<_>>();
+    assert!(
+        !cron_backups.is_empty(),
+        "existing crontab was not backed up"
+    );
+    assert!(cron_backups.iter().any(|backup| {
+        fs::read_to_string(backup.path())
+            .unwrap()
+            .contains("~/bin/foundation-prune")
+    }));
+    assert_eq!(
+        fs::read_to_string(isolated_home.join(".config/foundation/prune-repositories")).unwrap(),
+        format!("{}\n{}\n", worktree.display(), git_repo.display())
+    );
+    assert_eq!(
+        fs::read_to_string(install_dir.join("foundation/scripts/foundation-prune.sh")).unwrap(),
+        "#!/bin/sh\nexit 0\n"
+    );
     assert_eq!(
         fs::read_to_string(install_dir.join("shell-hooks-allowlist.json")).unwrap(),
         "{\"allowlist\": []}\n"
@@ -217,6 +342,8 @@ fn installs_archive_and_enables_hermes_plugin() {
         .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/install.sh"))
         .args(["--hermes-home", install_dir.to_str().unwrap()])
         .env("FOUNDATION_BASE_URL", &base_url)
+        .env("HOME", &isolated_home)
+        .env("CRONTAB_TEST_FILE", &crontab_file)
         .env("PATH", &path)
         .env("HERMES_TEST_LOG", &hermes_log)
         .env("HERMES_TEST_EXTERNAL_DIRS_FILE", &external_dirs_file)
@@ -227,6 +354,27 @@ fn installs_archive_and_enables_hermes_plugin() {
         "idempotent reinstall failed: {}",
         String::from_utf8_lossy(&rerun.stderr)
     );
+    assert_eq!(
+        fs::read_to_string(isolated_home.join(".config/foundation/prune-repositories")).unwrap(),
+        format!("{}\n{}\n", worktree.display(), git_repo.display())
+    );
+    let cron_after_rerun = fs::read_to_string(&crontab_file).unwrap();
+    assert_eq!(
+        cron_after_rerun
+            .lines()
+            .filter(|line| *line == "# foundation-prune")
+            .count(),
+        1
+    );
+    assert!(cron_after_rerun.contains("# unrelated foundation-prune note"));
+    assert!(cron_after_rerun.contains(&format!(
+        "30 4 * * * '{}' >> {}/infra/logs/foundation-prune.log 2>&1",
+        install_dir
+            .join("foundation/scripts/foundation-prune.sh")
+            .display(),
+        isolated_home.display()
+    )));
+
     fs::write(
         payload.join("adapters/hermes/widgets/foundation-diagram.mjs"),
         "// Managed by foundation. Do not edit this copy.\nexport default 'widget v2';\n",
@@ -247,6 +395,8 @@ fn installs_archive_and_enables_hermes_plugin() {
         .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/install.sh"))
         .args(["--hermes-home", install_dir.to_str().unwrap()])
         .env("FOUNDATION_BASE_URL", &base_url)
+        .env("HOME", &isolated_home)
+        .env("CRONTAB_TEST_FILE", &crontab_file)
         .env("PATH", &path)
         .env("HERMES_TEST_LOG", &hermes_log)
         .env("HERMES_TEST_EXTERNAL_DIRS_FILE", &external_dirs_file)
@@ -270,6 +420,8 @@ fn installs_archive_and_enables_hermes_plugin() {
         .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/install.sh"))
         .args(["--hermes-home", install_dir.to_str().unwrap()])
         .env("FOUNDATION_BASE_URL", &base_url)
+        .env("HOME", &isolated_home)
+        .env("CRONTAB_TEST_FILE", &crontab_file)
         .env("PATH", &path)
         .env("HERMES_TEST_LOG", &hermes_log)
         .env("HERMES_TEST_EXTERNAL_DIRS_FILE", &external_dirs_file)
@@ -288,6 +440,91 @@ fn installs_archive_and_enables_hermes_plugin() {
         "// Managed by foundation. Do not edit this copy.\nexport default 'widget v2';\n",
     )
     .unwrap();
+
+    let changed_install_dir = root.join("changed hermes home");
+    let changed_home = Command::new("sh")
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/install.sh"))
+        .args(["--hermes-home", changed_install_dir.to_str().unwrap()])
+        .env("FOUNDATION_BASE_URL", &base_url)
+        .env("HOME", &isolated_home)
+        .env("CRONTAB_TEST_FILE", &crontab_file)
+        .env("PATH", &path)
+        .env("HERMES_TEST_LOG", &hermes_log)
+        .env("HERMES_TEST_EXTERNAL_DIRS_FILE", &external_dirs_file)
+        .output()
+        .unwrap();
+    assert!(
+        changed_home.status.success(),
+        "install with changed --hermes-home failed: {}",
+        String::from_utf8_lossy(&changed_home.stderr)
+    );
+    let cron_after_changed_home = fs::read_to_string(&crontab_file).unwrap();
+    assert_eq!(
+        cron_after_changed_home
+            .lines()
+            .filter(|line| *line == "# foundation-prune")
+            .count(),
+        1,
+        "expected one managed cron marker"
+    );
+    let managed_jobs = cron_after_changed_home
+        .lines()
+        .zip(cron_after_changed_home.lines().skip(1))
+        .filter(|(marker, job)| {
+            *marker == "# foundation-prune"
+                && job.starts_with("30 4 * * * ")
+                && job.contains("/scripts/foundation-prune.sh")
+        })
+        .map(|(_, job)| job)
+        .collect::<Vec<_>>();
+    assert_eq!(managed_jobs.len(), 1, "expected one managed prune job");
+    assert!(managed_jobs[0].contains(&format!(
+        "'{}' >> {}/infra/logs/foundation-prune.log 2>&1",
+        changed_install_dir
+            .join("foundation/scripts/foundation-prune.sh")
+            .display(),
+        isolated_home.display()
+    )));
+    assert!(!managed_jobs[0].contains(&install_dir.display().to_string()));
+    assert!(cron_after_changed_home.contains("# unrelated foundation-prune note"));
+    assert!(cron_after_changed_home.contains("/home/test/bin/foundation-prune-extra"));
+    assert!(cron_after_changed_home.contains(&format!(
+        "30 5 * * * {}/bin/foundation-prune",
+        isolated_home.display()
+    )));
+
+    let prune_config = isolated_home.join(".config/foundation/prune-repositories");
+    fs::remove_file(&prune_config).unwrap();
+    fs::write(isolated_home.join("bin/foundation-prune"), "cd \"$HOME\"\n").unwrap();
+    let legacy_cron = format!(
+        "30 4 * * * {} >> {}/infra/logs/foundation-prune.log 2>&1\n",
+        isolated_home.join("bin/foundation-prune").display(),
+        isolated_home.display()
+    );
+    fs::write(&crontab_file, &legacy_cron).unwrap();
+    let ambiguous = Command::new("sh")
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/install.sh"))
+        .args(["--hermes-home", install_dir.to_str().unwrap()])
+        .env("FOUNDATION_BASE_URL", &base_url)
+        .env("HOME", &isolated_home)
+        .env("CRONTAB_TEST_FILE", &crontab_file)
+        .env("PATH", &path)
+        .env("HERMES_TEST_LOG", &hermes_log)
+        .env("HERMES_TEST_EXTERNAL_DIRS_FILE", &external_dirs_file)
+        .output()
+        .unwrap();
+    assert!(ambiguous.status.success());
+    let ambiguous_stderr = String::from_utf8_lossy(&ambiguous.stderr);
+    assert!(ambiguous_stderr.contains("ambiguous legacy prune command"));
+    assert!(
+        !prune_config.exists(),
+        "ambiguous migration must not create config"
+    );
+    let cron_after_ambiguous = fs::read_to_string(&crontab_file).unwrap();
+    assert_eq!(
+        cron_after_ambiguous, legacy_cron,
+        "failed migration must preserve legacy cron without adding a new prune job"
+    );
     let baseline_external_dirs = fs::read(&external_dirs_file).unwrap();
     for (mode, expected) in [
         ("get-fail", "config get failed for skills.external_dirs"),
@@ -302,6 +539,8 @@ fn installs_archive_and_enables_hermes_plugin() {
             .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/install.sh"))
             .args(["--hermes-home", install_dir.to_str().unwrap()])
             .env("FOUNDATION_BASE_URL", &base_url)
+            .env("HOME", &isolated_home)
+            .env("CRONTAB_TEST_FILE", &crontab_file)
             .env("PATH", &path)
             .env("HERMES_TEST_EXTERNAL_DIRS_FILE", &external_dirs_file)
             .env("HERMES_TEST_LOG", &hermes_log)
@@ -323,11 +562,14 @@ fn installs_archive_and_enables_hermes_plugin() {
 
     let missing_config_home = root.join("missing-config-home");
     assert!(!missing_config_home.join("config.yaml").exists());
+    fs::remove_file(&crontab_file).unwrap();
     let missing_config_external_dirs = root.join("missing-config-external-dirs.json");
     let missing_config = Command::new("sh")
         .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/install.sh"))
         .args(["--hermes-home", missing_config_home.to_str().unwrap()])
         .env("FOUNDATION_BASE_URL", &base_url)
+        .env("HOME", &isolated_home)
+        .env("CRONTAB_TEST_FILE", &crontab_file)
         .env("PATH", &path)
         .env(
             "HERMES_TEST_EXTERNAL_DIRS_FILE",
@@ -342,6 +584,10 @@ fn installs_archive_and_enables_hermes_plugin() {
         "missing config was not initialized: {}",
         String::from_utf8_lossy(&missing_config.stderr)
     );
+    assert!(
+        !crontab_file.exists(),
+        "failed legacy migration must not register an empty prune job"
+    );
     let missing_config_dirs: serde_json::Value =
         serde_json::from_slice(&fs::read(&missing_config_external_dirs).unwrap()).unwrap();
     assert_eq!(
@@ -351,6 +597,31 @@ fn installs_archive_and_enables_hermes_plugin() {
             .display()
             .to_string()])
     );
+    fs::write(&prune_config, "").unwrap();
+    fs::write(&crontab_file, "30 8 * * * unrelated-job\n").unwrap();
+    let cron_before_backup_failure = fs::read(&crontab_file).unwrap();
+    let fail_bin = root.join("fail-bin");
+    fs::create_dir_all(&fail_bin).unwrap();
+    let fail_cp = fail_bin.join("cp");
+    fs::write(&fail_cp, "#!/bin/sh\nexit 19\n").unwrap();
+    checked_output("chmod", &["+x", fail_cp.to_str().unwrap()], root);
+    let fail_path = format!("{}:{}", fail_bin.display(), path);
+    let backup_failure = Command::new("sh")
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/install.sh"))
+        .args(["--hermes-home", install_dir.to_str().unwrap()])
+        .env("FOUNDATION_BASE_URL", &base_url)
+        .env("HOME", &isolated_home)
+        .env("CRONTAB_TEST_FILE", &crontab_file)
+        .env("PATH", &fail_path)
+        .env("HERMES_TEST_EXTERNAL_DIRS_FILE", &external_dirs_file)
+        .env("HERMES_TEST_LOG", &hermes_log)
+        .output()
+        .unwrap();
+    assert!(
+        !backup_failure.status.success(),
+        "backup failure must abort cron update"
+    );
+    assert_eq!(fs::read(&crontab_file).unwrap(), cron_before_backup_failure);
     assert!(missing_config_home.join("config.yaml").exists());
 
     assert!(stdout.contains("hermes plugins disable foundation"));
@@ -374,20 +645,23 @@ fn installs_archive_and_enables_hermes_plugin() {
         "ln",
         "sh",
     ] {
-        let Some(path) = std::env::var_os("PATH").and_then(|paths| {
-            std::env::split_paths(&paths)
-                .map(|dir| dir.join(utility))
-                .find(|path| path.is_file())
-        }) else {
+        let Some(path) = std::env::split_paths(&system_path)
+            .map(|dir| dir.join(utility))
+            .find(|path| path.is_file())
+        else {
             panic!("missing test utility {utility}");
         };
         #[cfg(unix)]
         std::os::unix::fs::symlink(path, no_hermes_bin.join(utility)).unwrap();
     }
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&fake_crontab, no_hermes_bin.join("crontab")).unwrap();
     let missing_home = root.join("missing-hermes-home");
     let missing = Command::new("sh")
         .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/install.sh"))
         .args(["--hermes-home", missing_home.to_str().unwrap()])
+        .env("HOME", &isolated_home)
+        .env("CRONTAB_TEST_FILE", &crontab_file)
         .env("FOUNDATION_BASE_URL", &base_url)
         .env("PATH", &no_hermes_bin)
         .output()
@@ -415,6 +689,8 @@ fn installs_archive_and_enables_hermes_plugin() {
         .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/install.sh"))
         .args(["--hermes-home", physical_home.to_str().unwrap()])
         .env("FOUNDATION_BASE_URL", &base_url)
+        .env("HOME", &isolated_home)
+        .env("CRONTAB_TEST_FILE", &crontab_file)
         .env("PATH", &path)
         .env("HERMES_TEST_LOG", &physical_log)
         .env("HERMES_TEST_EXTERNAL_DIRS_FILE", &external_dirs_file)
@@ -436,11 +712,104 @@ fn installs_archive_and_enables_hermes_plugin() {
 }
 
 #[test]
+fn prune_runner_handles_multiple_repositories_without_real_pruning() {
+    let temp = TestDir::new();
+    let home = temp.0.join("home");
+    let bin = temp.0.join("bin");
+    let first = temp.0.join("repo one");
+    let second = temp.0.join("repo-two");
+    fs::create_dir_all(home.join(".config/foundation")).unwrap();
+    fs::create_dir_all(&bin).unwrap();
+    fs::create_dir_all(&first).unwrap();
+    fs::create_dir_all(&second).unwrap();
+    let config = home.join(".config/foundation/prune-repositories");
+    fs::write(
+        &config,
+        format!(
+            "# comment\n{}\nrelative/path\n{}\n{}\n",
+            first.display(),
+            temp.0.join("missing").display(),
+            second.display()
+        ),
+    )
+    .unwrap();
+    let log = temp.0.join("commands.log");
+    let fake_git = bin.join("git");
+    fs::write(
+        &fake_git,
+        "#!/bin/sh\nprintf 'git %s cwd=%s\\n' \"$*\" \"$PWD\" >> \"$PRUNE_TEST_LOG\"\nif [ \"$1\" = -C ]; then exit 0; fi\nexit 0\n",
+    )
+    .unwrap();
+    let fake_wt = bin.join("wt");
+    fs::write(
+        &fake_wt,
+        "#!/bin/sh\nprintf 'wt %s cwd=%s\\n' \"$*\" \"$PWD\" >> \"$PRUNE_TEST_LOG\"\nexit 0\n",
+    )
+    .unwrap();
+    checked_output(
+        "chmod",
+        &["+x", fake_git.to_str().unwrap(), fake_wt.to_str().unwrap()],
+        &temp.0,
+    );
+    let system_path = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .filter(|dir| !dir.to_string_lossy().contains("mise/shims"))
+        .collect::<Vec<_>>();
+    let path = std::env::join_paths(std::iter::once(bin.clone()).chain(system_path)).unwrap();
+    let output = Command::new("sh")
+        .args([concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/scripts/foundation-prune.sh"
+        )])
+        .env("HOME", &home)
+        .env("PATH", &path)
+        .env("PRUNE_TEST_LOG", &log)
+        .output()
+        .unwrap();
+    assert!(
+        !output.status.success(),
+        "invalid entries should be reported"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("skipping non-absolute path: relative/path"));
+    assert!(stderr.contains("skipping missing or non-git repository"));
+    let calls = fs::read_to_string(log).unwrap();
+    assert_eq!(
+        calls.matches("git -C ").count(),
+        2,
+        "each valid repo should be checked"
+    );
+    assert_eq!(calls.matches("git fetch --prune origin").count(), 2);
+    assert_eq!(calls.matches("wt step prune --foreground").count(), 2);
+    assert!(calls.contains(&format!("cwd={}", first.display())));
+    assert!(calls.contains(&format!("cwd={}", second.display())));
+}
+
+#[test]
 fn rejects_removed_enable_options() {
+    let temp = TestDir::new();
+    let home = temp.0.join("home");
+    let bin = temp.0.join("bin");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&bin).unwrap();
+    let crontab_file = temp.0.join("crontab");
+    let crontab = bin.join("crontab");
+    fs::write(&crontab, "#!/bin/sh\nexit 0\n").unwrap();
+    checked_output("chmod", &["+x", crontab.to_str().unwrap()], &temp.0);
+    let system_path = std::env::var_os("PATH").unwrap_or_default();
+    let path = std::env::join_paths(
+        std::env::split_paths(&system_path)
+            .filter(|dir| !dir.to_string_lossy().contains("mise/shims"))
+            .collect::<Vec<_>>(),
+    )
+    .unwrap();
+    let path = format!("{}:{}", bin.display(), path.to_string_lossy());
     for option in ["--enable-hooks", "--enable-plugin"] {
         let output = Command::new("sh")
             .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/install.sh"))
             .arg(option)
+            .env("HOME", &home)
+            .env("PATH", &path)
+            .env("CRONTAB_TEST_FILE", &crontab_file)
             .output()
             .unwrap();
         assert!(!output.status.success(), "{option} unexpectedly succeeded");

@@ -30,6 +30,26 @@ curl -fsSL https://raw.githubusercontent.com/Keisei-Akiya/foundation/main/instal
 Hermes CLIが見つからない場合は、配置を完了した後にエラーで停止する。
 プラグインを無効にする場合は `hermes plugins disable foundation` を実行する。
 
+## 定期 pruning
+
+インストーラーは毎日04:30に、配布済みの `foundation-prune.sh` を実行するcrontabを登録する。
+対象リポジトリは `~/.config/foundation/prune-repositories` に、絶対パスを1行ずつ記述する。
+この設定は更新や再インストールで上書きしない。
+既存の `~/bin/foundation-prune` に単純な絶対パスの `cd` が複数記述されている場合は、Gitリポジトリを重複なく初回設定へ移行する。
+シェル展開などを含む曖昧な `cd` がある場合は警告を出し、設定と旧cronを残すため、内容を確認して `~/.config/foundation/prune-repositories` に絶対パスを手動で記述する。
+旧cronに `~/infra/logs/foundation-prune.log` または `$HOME/infra/logs/foundation-prune.log` への標準出力・エラー追記がある場合は、新しいcronにも同じログ出力を引き継ぐ。
+対象の追加・削除後は設定ファイルを編集する。
+
+各リポジトリで `git fetch --prune origin` の後に `wt step prune --foreground` を実行する。
+worktrunk既定の最小経過時間（1日）を使い、mise shimsを含むPATHを指定する。
+存在しない対象や処理に失敗した対象は個別にスキップし、残りの対象も続ける。
+旧スクリプトと crontab の無関係な行は変更しない。
+
+```text
+/home/user/repo/foundation
+/home/user/other/project
+```
+
 ## ロジックツリーのTUI widget
 
 foundation のインストールまたは更新時に、widget を `$HERMES_HOME/tui-widgets/foundation-diagram.mjs` へ配置する。
