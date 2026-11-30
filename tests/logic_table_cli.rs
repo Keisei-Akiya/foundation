@@ -55,10 +55,10 @@ fn creates_table_edits_columns_and_rows_and_renders_japanese_aligned() {
             "cost=日本語二百円",
         ],
     ];
-    for args in commands {
+    commands.into_iter().for_each(|args| {
         let (code, _, err) = common::run("diagram", &args, "", &[("HERMES_HOME", h)], &home);
         assert_eq!((code, err.as_str()), (0, ""));
-    }
+    });
 
     let path = home.join("plugin-data/foundation/diagrams/options.json");
     let document: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
@@ -137,7 +137,7 @@ fn rejects_table_rows_with_a_cell_count_mismatch_without_overwriting() {
 fn render_reports_omitted_columns_when_width_is_insufficient() {
     let home = common::home("logic-table", "narrow");
     let h = home.to_str().unwrap();
-    for args in [
+    [
         vec![
             "table",
             "create",
@@ -155,10 +155,12 @@ fn render_reports_omitted_columns_when_width_is_insufficient() {
             "table", "row-add", "narrow", "--id", "r", "--label", "案", "--cell", "a=一", "--cell",
             "b=二", "--cell", "c=三",
         ],
-    ] {
+    ]
+    .into_iter()
+    .for_each(|args| {
         let (code, _, err) = common::run("diagram", &args, "", &[("HERMES_HOME", h)], &home);
         assert_eq!((code, err.as_str()), (0, ""));
-    }
+    });
     let (code, output, err) = common::run(
         "diagram",
         &["table", "render", "narrow", "--width", "12"],
