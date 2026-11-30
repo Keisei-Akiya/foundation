@@ -180,7 +180,7 @@ impl Reason {
 }
 
 /// Skips environment assignments and supported command wrappers.
-fn skip_prefix(tokens: &[String]) -> usize {
+pub(crate) fn skip_prefix(tokens: &[String]) -> usize {
     let assignment_count = tokens.iter().take_while(|token| assignment(token)).count();
     assignment_count + skip_wrappers(&tokens[assignment_count..])
 }
@@ -213,7 +213,7 @@ fn skip_wrapper_options(tokens: &[String]) -> usize {
     1 + value_count + skip_wrapper_options(&rest[value_count..])
 }
 
-fn basename(word: &str) -> &str {
+pub(crate) fn basename(word: &str) -> &str {
     Path::new(word)
         .file_name()
         .and_then(|name| name.to_str())
@@ -230,7 +230,7 @@ fn shell_dash_c_payload(tokens: &[String], index: usize) -> Option<&str> {
 }
 
 /// Finds the Git subcommand after global Git options.
-fn git_subcommand(args: &[String]) -> Option<(&str, &[String])> {
+pub(crate) fn git_subcommand(args: &[String]) -> Option<(&str, &[String])> {
     let (argument, tail) = args.split_first()?;
     let value = argument.as_str();
     if value == "--" {
@@ -351,6 +351,11 @@ fn assignment(value: &str) -> bool {
 enum Decision {
     Allow,
     Block(String),
+}
+
+/// Splits a command into simple command segments; `None` when it cannot be parsed.
+pub(crate) fn command_segments(command: &str) -> Option<Vec<Vec<String>>> {
+    segments(command).ok()
 }
 
 /// Decides whether a terminal command violates the branch-creation policy.

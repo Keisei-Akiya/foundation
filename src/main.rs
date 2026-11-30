@@ -162,6 +162,7 @@ mod post_async;
 mod post_observer;
 mod preflight;
 mod prompt_submit;
+mod push_rebase;
 mod session_end;
 mod session_hooks;
 mod session_marker;
@@ -202,7 +203,7 @@ fn main() {
     let command = args.next().unwrap_or_default();
     if args.next().is_some() || hook_ids::find_by_subcommand(&command).is_none() {
         eprintln!(
-            "usage: foundation <config-protection|preflight|hookify|post-observer|lifecycle|worktrunk-guard|decide|intake-hint|wiki-search|diagram|version|update [--check|--version X.Y.Z] [--hermes-home DIR]>"
+            "usage: foundation <config-protection|preflight|hookify|post-observer|lifecycle|worktrunk-guard|push-rebase|decide|intake-hint|wiki-search|diagram|version|update [--check|--version X.Y.Z] [--hermes-home DIR]>"
         );
         std::process::exit(2);
     }
@@ -237,6 +238,7 @@ fn main() {
         "mcp-health" => mcp_health::run(&payload),
         "gateguard" => gateguard::run(&payload),
         "worktrunk-guard" => worktrunk_guard::run(&payload),
+        "push-rebase" => push_rebase::run(&payload),
         "post-async" => post_async::run(&payload),
         "compact-summary" => compact_summary::run(&payload),
         _ => unreachable!(),

@@ -19,7 +19,7 @@
 
 ## Git と Worktrunk
 
-- `git-worktrunk-policy/`: Hermesでのブランチ・worktree作成方針と、best-effortなterminal guardの範囲。
+- `git-worktrunk-policy/`: Hermesでのブランチ・worktree作成方針と、best-effortなterminal guardの範囲、push前の自動rebase。
 
 ## 画面開発
 
