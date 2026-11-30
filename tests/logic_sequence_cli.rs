@@ -106,3 +106,78 @@ fn rejects_sequence_event_with_unknown_participant_without_overwrite() {
     assert!(e.contains("unknown participant"));
     assert_eq!(fs::read(p).unwrap(), before);
 }
+
+#[test]
+fn sequence_event_set_and_remove_preserve_other_events() {
+    let home = common::home("logic-sequence", "partial");
+    let h = home.to_str().unwrap();
+    let create = [
+        "sequence",
+        "create",
+        "chat",
+        "--title",
+        "会話",
+        "--participant",
+        "利用者",
+    ];
+    assert_eq!(
+        common::run("diagram", &create, "", &[("HERMES_HOME", h)], &home).0,
+        0
+    );
+    let add_participant = ["sequence", "participant-add", "chat", "サービス"];
+    assert_eq!(
+        common::run(
+            "diagram",
+            &add_participant,
+            "",
+            &[("HERMES_HOME", h)],
+            &home
+        )
+        .0,
+        0
+    );
+    for (id, message) in [("request", "要求"), ("reply", "応答")] {
+        let message_arg = format!("--message={message}");
+        let add = [
+            "sequence",
+            "event-add",
+            "chat",
+            "--id",
+            id,
+            "--from",
+            "利用者",
+            "--to",
+            "サービス",
+            message_arg.as_str(),
+        ];
+        assert_eq!(
+            common::run("diagram", &add, "", &[("HERMES_HOME", h)], &home).0,
+            0
+        );
+    }
+    let update = [
+        "sequence",
+        "event-set",
+        "chat",
+        "--id",
+        "request",
+        "--from",
+        "利用者",
+        "--to",
+        "サービス",
+        "--message=更新要求",
+    ];
+    assert_eq!(
+        common::run("diagram", &update, "", &[("HERMES_HOME", h)], &home).0,
+        0
+    );
+    let remove = ["sequence", "event-remove", "chat", "reply"];
+    assert_eq!(
+        common::run("diagram", &remove, "", &[("HERMES_HOME", h)], &home).0,
+        0
+    );
+    let path = home.join("plugin-data/foundation/diagrams/chat.json");
+    let doc: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(doc["body"]["events"].as_array().unwrap().len(), 1);
+    assert_eq!(doc["body"]["events"][0]["message"], "更新要求");
+}
