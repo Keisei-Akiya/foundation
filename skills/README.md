@@ -21,6 +21,10 @@
 - `decision-review/`: 文書・テスト・言語共通の関数型設計について、`foundation decide` で判断材料を得る質問セット、spec 生成、過去の計測結果。
 - `intake-hint/`: `foundation intake-hint` の使い方と、人間へ戻す扱い、計測結果。
 
+## エージェント連携
+
+- `herdr-core/`: `hc`（herdr-core）で他のコーディングエージェントを起動・待機・読み取りする要点。マニュアルは複製せず `hc --skill` を読ませる。
+
 ## Git と Worktrunk
 
 - `git-worktrunk-policy/`: Hermesでのブランチ・worktree作成方針と、best-effortなterminal guardの範囲、push前の自動rebase。
