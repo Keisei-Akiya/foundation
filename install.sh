@@ -188,6 +188,8 @@ fi
 HERMES_HOME="$hermes_home" hermes plugins enable foundation \
   || die "enabling the native plugin failed (the install itself is complete)"
 
+sh "$share_dir/scripts/install-prune.sh" "$share_dir"
+
 cat <<EOF
 The native plugin is enabled and the foundation skills directory is registered with Hermes. The hook allowlist and running gateway were not changed. Restart the gateway to apply the plugin and skills changes.
 To disable the plugin, run:

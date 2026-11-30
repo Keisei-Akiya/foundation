@@ -30,6 +30,11 @@ curl -fsSL https://raw.githubusercontent.com/Keisei-Akiya/foundation/main/instal
 Hermes CLIが見つからない場合は、配置を完了した後にエラーで停止する。
 プラグインを無効にする場合は `hermes plugins disable foundation` を実行する。
 
+## 定期 pruning
+
+インストーラーは、役目を終えたworktreeを定期的に掃除する処理をcrontabに登録する。
+設定や移行の詳細は [定期 pruning](docs/worktree-prune.md) を参照。
+
 ## ロジックツリーのTUI widget
 
 foundation のインストールまたは更新時に、widget を `$HERMES_HOME/tui-widgets/foundation-diagram.mjs` へ配置する。
