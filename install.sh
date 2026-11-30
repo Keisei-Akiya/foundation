@@ -94,12 +94,24 @@ tar -xzf "$tmp/$ASSET" -C "$tmp/x"
 src="$tmp/x/foundation"
 [ -x "$src/bin/foundation" ] || die "archive is missing bin/foundation"
 [ -f "$src/VERSION" ] || die "archive is missing VERSION"
+[ -f "$src/adapters/hermes/widgets/foundation-diagram.mjs" ] \
+  || die "archive is missing adapters/hermes/widgets/foundation-diagram.mjs"
 installed_version="$(cat "$src/VERSION")"
 
 mkdir -p "$hermes_home"
 hermes_home="$(cd "$hermes_home" && pwd -P)"
 bin_dir="$hermes_home/bin"
 share_dir="$hermes_home/foundation"
+widget_dir="$hermes_home/tui-widgets"
+widget_path="$widget_dir/foundation-diagram.mjs"
+if [ -e "$widget_path" ] || [ -L "$widget_path" ]; then
+  [ -f "$widget_path" ] && [ ! -L "$widget_path" ] \
+    || die "$widget_path exists and is not a foundation widget; refusing to replace it"
+  widget_marker=""
+  IFS= read -r widget_marker < "$widget_path" || true
+  [ "$widget_marker" = "// Managed by foundation. Do not edit this copy." ] \
+    || die "$widget_path exists and is not a foundation widget; refusing to replace it"
+fi
 mkdir -p "$bin_dir"
 
 install -m 0755 "$src/bin/foundation" "$bin_dir/foundation.new"
@@ -113,6 +125,12 @@ rm -rf "$share_dir.old"
 [ ! -e "$share_dir" ] || mv "$share_dir" "$share_dir.old"
 mv "$share_dir.new" "$share_dir"
 rm -rf "$share_dir.old"
+
+# Keep the foundation widget in its own namespaced filename. Refuse to replace
+# a user file at that path unless it carries the managed marker above.
+mkdir -p "$widget_dir"
+install -m 0644 "$share_dir/adapters/hermes/widgets/foundation-diagram.mjs" "$widget_path.new"
+mv -f "$widget_path.new" "$widget_path"
 
 # Place the native plugin where Hermes discovers it. A foreign
 # plugins/foundation is left untouched; Hermes CLI activation follows below.

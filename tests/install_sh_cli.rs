@@ -58,6 +58,7 @@ fn installs_archive_and_enables_hermes_plugin() {
     fs::create_dir_all(payload.join("bin")).unwrap();
     fs::create_dir_all(payload.join("adapters/hermes/plugin")).unwrap();
     fs::create_dir_all(payload.join("adapters/shared")).unwrap();
+    fs::create_dir_all(payload.join("adapters/hermes/widgets")).unwrap();
     fs::write(payload.join("bin/foundation"), "new foundation binary\n").unwrap();
     fs::write(payload.join("VERSION"), format!("{VERSION}\n")).unwrap();
     fs::write(
@@ -68,6 +69,11 @@ fn installs_archive_and_enables_hermes_plugin() {
     fs::write(
         payload.join("adapters/shared/content.md"),
         "new shared tree\n",
+    )
+    .unwrap();
+    fs::write(
+        payload.join("adapters/hermes/widgets/foundation-diagram.mjs"),
+        "// Managed by foundation. Do not edit this copy.\nexport default 'widget v1';\n",
     )
     .unwrap();
     checked_output(
@@ -109,6 +115,12 @@ fn installs_archive_and_enables_hermes_plugin() {
     fs::write(
         install_dir.join("shell-hooks-allowlist.json"),
         "{\"allowlist\": []}\n",
+    )
+    .unwrap();
+    fs::create_dir_all(install_dir.join("tui-widgets")).unwrap();
+    fs::write(
+        install_dir.join("tui-widgets/my-unrelated-widget.mjs"),
+        "export default 'untouched';\n",
     )
     .unwrap();
     fs::write(install_dir.join("bin/foundation"), "old binary\n").unwrap();
@@ -170,6 +182,14 @@ fn installs_archive_and_enables_hermes_plugin() {
         fs::read_to_string(install_dir.join("foundation/adapters/shared/content.md")).unwrap(),
         "new shared tree\n"
     );
+    assert_eq!(
+        fs::read_to_string(install_dir.join("tui-widgets/foundation-diagram.mjs")).unwrap(),
+        "// Managed by foundation. Do not edit this copy.\nexport default 'widget v1';\n"
+    );
+    assert_eq!(
+        fs::read_to_string(install_dir.join("tui-widgets/my-unrelated-widget.mjs")).unwrap(),
+        "export default 'untouched';\n"
+    );
     assert!(!install_dir.join("foundation/obsolete").exists());
     assert_eq!(
         fs::read_to_string(&hermes_log).unwrap(),
@@ -207,6 +227,67 @@ fn installs_archive_and_enables_hermes_plugin() {
         "idempotent reinstall failed: {}",
         String::from_utf8_lossy(&rerun.stderr)
     );
+    fs::write(
+        payload.join("adapters/hermes/widgets/foundation-diagram.mjs"),
+        "// Managed by foundation. Do not edit this copy.\nexport default 'widget v2';\n",
+    )
+    .unwrap();
+    checked_output("tar", &["-czf", archive, "foundation"], &release);
+    let checksum = checked_output("sha256sum", &[archive], &release);
+    let checksum_text = String::from_utf8(checksum.stdout).unwrap();
+    fs::write(
+        release.join(format!("{archive}.sha256")),
+        format!(
+            "{}  {archive}\n",
+            checksum_text.split_whitespace().next().unwrap()
+        ),
+    )
+    .unwrap();
+    let updated = Command::new("sh")
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/install.sh"))
+        .args(["--hermes-home", install_dir.to_str().unwrap()])
+        .env("FOUNDATION_BASE_URL", &base_url)
+        .env("PATH", &path)
+        .env("HERMES_TEST_LOG", &hermes_log)
+        .env("HERMES_TEST_EXTERNAL_DIRS_FILE", &external_dirs_file)
+        .output()
+        .unwrap();
+    assert!(
+        updated.status.success(),
+        "widget update failed: {}",
+        String::from_utf8_lossy(&updated.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(install_dir.join("tui-widgets/foundation-diagram.mjs")).unwrap(),
+        "// Managed by foundation. Do not edit this copy.\nexport default 'widget v2';\n"
+    );
+    fs::write(
+        install_dir.join("tui-widgets/foundation-diagram.mjs"),
+        "user-owned widget\n",
+    )
+    .unwrap();
+    let collision = Command::new("sh")
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/install.sh"))
+        .args(["--hermes-home", install_dir.to_str().unwrap()])
+        .env("FOUNDATION_BASE_URL", &base_url)
+        .env("PATH", &path)
+        .env("HERMES_TEST_LOG", &hermes_log)
+        .env("HERMES_TEST_EXTERNAL_DIRS_FILE", &external_dirs_file)
+        .output()
+        .unwrap();
+    assert!(
+        !collision.status.success(),
+        "widget name collision should fail"
+    );
+    assert_eq!(
+        fs::read_to_string(install_dir.join("tui-widgets/foundation-diagram.mjs")).unwrap(),
+        "user-owned widget\n"
+    );
+    fs::write(
+        install_dir.join("tui-widgets/foundation-diagram.mjs"),
+        "// Managed by foundation. Do not edit this copy.\nexport default 'widget v2';\n",
+    )
+    .unwrap();
     let baseline_external_dirs = fs::read(&external_dirs_file).unwrap();
     for (mode, expected) in [
         ("get-fail", "config get failed for skills.external_dirs"),

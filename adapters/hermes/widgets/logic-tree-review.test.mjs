@@ -21,6 +21,11 @@ register({
 
 test.after(() => fs.rmSync(root, { recursive: true, force: true }))
 
+test('registers under the foundation-diagram widget command', () => {
+  assert.equal(app.id, 'foundation-diagram')
+  assert.equal(app.usage, 'usage: /foundation-diagram <ID>')
+})
+
 function writeTree(id, nodes = [{ id: 'root', label: 'Root', parent: null }, { id: 'leaf', label: 'Leaf', parent: 'root' }]) {
   fs.writeFileSync(path.join(diagrams, `${id}.json`), JSON.stringify({ version: 1, type: 'tree', title: 'Test tree', body: { nodes } }))
 }

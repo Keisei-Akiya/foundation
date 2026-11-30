@@ -32,16 +32,21 @@ Hermes CLIが見つからない場合は、配置を完了した後にエラー�
 
 ## ロジックツリーのTUI widget
 
-インストール済みのwidgetをユーザーwidgetとして配置し、Hermes TUIから起動する。
+foundation のインストールまたは更新時に、widget を `$HERMES_HOME/tui-widgets/foundation-diagram.mjs` へ配置する。
+既存の別 widget は変更しない。
+同じパスに foundation 管理外のファイルがある場合は上書きせず、インストールを停止する。
+
+Hermes TUI で `/widgets-reload` を実行すると、`/foundation-diagram <ID>` でロジックツリーを確認できる。
+`<ID>` は対象のロジックツリー ID に置き換える。
+
+widget が不要になった場合は次のコマンドで削除する。
+再インストールまたは更新すると widget を再配置する。
+widget SDK の実機起動確認は未実施である。
 
 ```sh
 HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
-mkdir -p "$HERMES_HOME/tui-widgets"
-cp "$HERMES_HOME/foundation/adapters/hermes/widgets/logic-tree-review.mjs" \
-  "$HERMES_HOME/tui-widgets/tree-review.mjs"
+rm -f "$HERMES_HOME/tui-widgets/foundation-diagram.mjs"
 ```
-
-Hermes TUIで `/widgets-reload` を実行し、続けて `/tree-review <ID>` を実行する。`<ID>` は確認したいロジックツリーのIDに置き換える。widget SDKの実機起動確認は未実施である。
 
 ## バージョン確認と更新
 
