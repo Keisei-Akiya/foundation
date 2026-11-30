@@ -30,6 +30,19 @@ curl -fsSL https://raw.githubusercontent.com/Keisei-Akiya/foundation/main/instal
 Hermes CLIが見つからない場合は、配置を完了した後にエラーで停止する。
 プラグインを無効にする場合は `hermes plugins disable foundation` を実行する。
 
+## ロジックツリーのTUI widget
+
+インストール済みのwidgetをユーザーwidgetとして配置し、Hermes TUIから起動する。
+
+```sh
+HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
+mkdir -p "$HERMES_HOME/tui-widgets"
+cp "$HERMES_HOME/foundation/adapters/hermes/widgets/logic-tree-review.mjs" \
+  "$HERMES_HOME/tui-widgets/tree-review.mjs"
+```
+
+Hermes TUIで `/widgets-reload` を実行し、続けて `/tree-review <ID>` を実行する。`<ID>` は確認したいロジックツリーのIDに置き換える。widget SDKの実機起動確認は未実施である。
+
 ## バージョン確認と更新
 
 導入済みのバイナリと共有ツリーの版は、`foundation version` で確認する。このコマンドはネットワークに接続しない。共有ツリーの `VERSION` ファイルが無い場合は、その版を `unavailable (VERSION file not found)` と表示する。

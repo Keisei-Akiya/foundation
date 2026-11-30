@@ -855,3 +855,232 @@ fn rejects_control_characters_in_node_ids_and_parents_without_mutating_files() {
     assert!(!err.trim_end().chars().any(char::is_control), "{err:?}");
     assert_eq!(fs::read(&path).unwrap(), invalid_parent_bytes);
 }
+
+#[test]
+fn review_status_depends_only_on_result_while_review_read_requires_tree() {
+    let home = common::home("logic-tree", "review-status-without-tree");
+    let h = home.to_str().unwrap();
+    let diagrams = home.join("plugin-data/foundation/diagrams");
+    fs::create_dir_all(&diagrams).unwrap();
+    let result = diagrams.join("orphan.review.json");
+    let status = |home: &std::path::Path| {
+        common::run(
+            "diagram",
+            &["tree", "review-status", "orphan"],
+            "",
+            &[("HERMES_HOME", home.to_str().unwrap())],
+            home,
+        )
+    };
+    let (code, out, err) = status(&home);
+    assert_eq!((code, out.as_str(), err.as_str()), (3, "unanswered\n", ""));
+    let (code, out, err) = common::run(
+        "diagram",
+        &["tree", "review-read", "orphan"],
+        "",
+        &[("HERMES_HOME", h)],
+        &home,
+    );
+    assert_eq!(code, 1);
+    assert!(out.is_empty());
+    assert!(err.contains("read diagram"));
+
+    fs::write(&result, br#"{"version":1,"marks":{"node":"agree"}}"#).unwrap();
+    let (code, out, err) = status(&home);
+    assert_eq!((code, out.as_str(), err.as_str()), (0, "answered\n", ""));
+    fs::write(&result, br#"{"version":2,"marks":{}}"#).unwrap();
+    let (code, out, err) = status(&home);
+    assert_eq!((code, out.as_str(), err.as_str()), (4, "corrupt\n", ""));
+}
+
+#[test]
+fn review_status_and_read_report_unanswered_answered_and_stale_marks() {
+    let home = common::home("logic-tree", "review-read");
+    let h = home.to_str().unwrap();
+    let tree = home.join("plugin-data/foundation/diagrams/demo.json");
+    let result = home.join("plugin-data/foundation/diagrams/demo.review.json");
+    let (code, _, err) = common::run(
+        "diagram",
+        &[
+            "tree",
+            "create",
+            "demo",
+            "--title",
+            "T",
+            "--root-id",
+            "root",
+            "--root-label",
+            "Root",
+        ],
+        "",
+        &[("HERMES_HOME", h)],
+        &home,
+    );
+    assert_eq!((code, err.as_str()), (0, ""));
+    let (code, out, err) = common::run(
+        "diagram",
+        &["tree", "review-status", "demo"],
+        "",
+        &[("HERMES_HOME", h)],
+        &home,
+    );
+    assert_eq!((code, out.as_str(), err.as_str()), (3, "unanswered\n", ""));
+    let (code, out, err) = common::run(
+        "diagram",
+        &["tree", "review-read", "demo"],
+        "",
+        &[("HERMES_HOME", h)],
+        &home,
+    );
+    assert_eq!((code, out.as_str(), err.as_str()), (3, "", ""));
+
+    fs::write(
+        &result,
+        r#"{"version":1,"marks":{"root":"agree","gone":"hold"}}"#,
+    )
+    .unwrap();
+    let (code, out, err) = common::run(
+        "diagram",
+        &["tree", "review-status", "demo"],
+        "",
+        &[("HERMES_HOME", h)],
+        &home,
+    );
+    assert_eq!((code, out.as_str(), err.as_str()), (0, "answered\n", ""));
+    let (code, out, err) = common::run(
+        "diagram",
+        &["tree", "review-read", "demo"],
+        "",
+        &[("HERMES_HOME", h)],
+        &home,
+    );
+    assert_eq!((code, err.as_str()), (0, ""));
+    let value: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(
+        value,
+        serde_json::json!({"id":"demo","marks":{"root":"agree"},"stale":["gone"]})
+    );
+    assert!(tree.exists());
+}
+
+#[test]
+fn review_read_rejects_corrupt_results_without_modifying_them() {
+    let home = common::home("logic-tree", "review-corrupt");
+    let h = home.to_str().unwrap();
+    let (code, _, err) = common::run(
+        "diagram",
+        &[
+            "tree",
+            "create",
+            "demo",
+            "--title",
+            "T",
+            "--root-id",
+            "root",
+            "--root-label",
+            "Root",
+        ],
+        "",
+        &[("HERMES_HOME", h)],
+        &home,
+    );
+    assert_eq!((code, err.as_str()), (0, ""));
+    let result = home.join("plugin-data/foundation/diagrams/demo.review.json");
+    for bytes in [
+        b"{".as_slice(),
+        br#"{"version":2,"marks":{}}"#.as_slice(),
+        br#"{"version":1,"marks":[]}"#.as_slice(),
+        br#"{"version":1,"marks":{"root":"maybe"}}"#.as_slice(),
+    ] {
+        fs::write(&result, bytes).unwrap();
+        let (code, out, err) = common::run(
+            "diagram",
+            &["tree", "review-status", "demo"],
+            "",
+            &[("HERMES_HOME", h)],
+            &home,
+        );
+        assert_eq!((code, out.as_str(), err.as_str()), (4, "corrupt\n", ""));
+        let before = fs::read(&result).unwrap();
+        let (code, out, err) = common::run(
+            "diagram",
+            &["tree", "review-read", "demo"],
+            "",
+            &[("HERMES_HOME", h)],
+            &home,
+        );
+        assert_eq!(code, 4);
+        assert!(out.is_empty());
+        assert!(!err.trim().is_empty());
+        assert_eq!(fs::read(&result).unwrap(), before);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn review_rejects_symlink_results_and_missing_trees_and_bad_usage() {
+    use std::os::unix::fs::symlink;
+
+    let home = common::home("logic-tree", "review-symlink");
+    let h = home.to_str().unwrap();
+    let (code, _, err) = common::run(
+        "diagram",
+        &[
+            "tree",
+            "create",
+            "demo",
+            "--title",
+            "T",
+            "--root-id",
+            "root",
+            "--root-label",
+            "Root",
+        ],
+        "",
+        &[("HERMES_HOME", h)],
+        &home,
+    );
+    assert_eq!((code, err.as_str()), (0, ""));
+    let result = home.join("plugin-data/foundation/diagrams/demo.review.json");
+    let outside = common::home("logic-tree", "review-outside").join("result.json");
+    fs::write(&outside, b"unchanged").unwrap();
+    symlink(&outside, &result).unwrap();
+    for verb in ["review-status", "review-read"] {
+        let (code, _, err) = common::run(
+            "diagram",
+            &["tree", verb, "demo"],
+            "",
+            &[("HERMES_HOME", h)],
+            &home,
+        );
+        assert_eq!(code, 1);
+        assert!(err.contains("symlink"), "{err}");
+        assert_eq!(fs::read(&outside).unwrap(), b"unchanged");
+    }
+    fs::remove_file(&result).unwrap();
+    let (code, out, err) = common::run(
+        "diagram",
+        &["tree", "review-status", "missing"],
+        "",
+        &[("HERMES_HOME", h)],
+        &home,
+    );
+    assert_eq!((code, out.as_str(), err.as_str()), (3, "unanswered\n", ""));
+    let (code, _, err) = common::run(
+        "diagram",
+        &["tree", "review-read", "missing"],
+        "",
+        &[("HERMES_HOME", h)],
+        &home,
+    );
+    assert_eq!(code, 1);
+    assert!(err.contains("read diagram"));
+    for args in [
+        vec!["tree", "review-status"],
+        vec!["tree", "review-status", "../bad"],
+        vec!["tree", "review-read", "demo", "extra"],
+    ] {
+        let (code, _, _) = common::run("diagram", &args, "", &[("HERMES_HOME", h)], &home);
+        assert_eq!(code, 2);
+    }
+}

@@ -18,6 +18,11 @@ jobs:
       - name: Version bump
         if: github.event_name == 'pull_request'
         run: scripts/check-version-bump.sh "origin/${{ github.base_ref }}"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Test widgets
+        run: node --test adapters/hermes/widgets/*.test.mjs
       - name: Test
         run: cargo test --locked
       - name: Check Hermes post-tool integration
