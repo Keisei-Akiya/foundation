@@ -57,6 +57,19 @@ export default function register(sdk) {
     return nodes
   }
 
+  function validFlow(flow) {
+    if (flow.version !== 1 || flow.type !== 'flow' || typeof flow.title !== 'string' || !flow.title.trim() || flow.title.length > 4096 || !flow.body || !Array.isArray(flow.body.nodes) || flow.body.nodes.length === 0 || flow.body.nodes.length > 1000 || !Array.isArray(flow.body.edges) || flow.body.edges.length > 4000) throw new Error('invalid flow document')
+    const ids = new Set()
+    for (const node of flow.body.nodes) {
+      if (!node || typeof node.id !== 'string' || node.id.length === 0 || node.id.length > 128 || /[\u0000-\u001f\u007f-\u009f]/u.test(node.id) || typeof node.label !== 'string' || !node.label.trim() || node.label.length > 4096 || ids.has(node.id)) throw new Error('invalid flow node')
+      ids.add(node.id)
+    }
+    for (const edge of flow.body.edges) {
+      if (!edge || !ids.has(edge.from) || !ids.has(edge.to) || edge.from === edge.to || (edge.label !== null && edge.label !== undefined && (typeof edge.label !== 'string' || edge.label.length > 4096))) throw new Error('invalid flow edge')
+    }
+    return { nodes: flow.body.nodes, edges: flow.body.edges }
+  }
+
   function parseReview(bytes, ids) {
     if (bytes === null) return { marks: {}, snapshot: null }
     const review = JSON.parse(bytes.toString('utf8'))
@@ -83,9 +96,11 @@ export default function register(sdk) {
       const files = storage(id)
       const treeBytes = regularFile(files.tree)
       const tree = JSON.parse(treeBytes.toString('utf8'))
-      const nodes = validTree(tree)
+      const diagram = tree.type === 'flow' ? validFlow(tree) : { nodes: validTree(tree), edges: [] }
+      const { nodes, edges } = diagram
+      if (tree.type === 'flow') return { id, home: files.home, type: 'flow', nodes, edges, treeSnapshot: treeBytes.toString('base64'), marks: {}, selected: 0, collapsed: [], dirty: false, error: '' }
       const parsedReview = parseReview(regularFile(files.review, true), new Set(nodes.map(node => node.id)))
-      return { id, home: files.home, nodes, treeSnapshot: treeBytes.toString('base64'), marks: parsedReview.marks, reviewSnapshot: parsedReview.snapshot, selected: 0, collapsed: [], dirty: false, error: '' }
+      return { id, home: files.home, type: 'tree', nodes, edges, treeSnapshot: treeBytes.toString('base64'), marks: parsedReview.marks, reviewSnapshot: parsedReview.snapshot, selected: 0, collapsed: [], dirty: false, error: '' }
     } catch (error) {
       return { id, nodes: [], marks: {}, selected: 0, collapsed: [], dirty: false, error: String(error) }
     }
@@ -137,7 +152,7 @@ export default function register(sdk) {
 
   defineWidgetApp({
     id: 'foundation-diagram',
-    help: 'ロジックツリーを確認して印を付ける (arg: ID)',
+    help: '図を確認する (arg: ID)',
     mode: 'modal',
     usage: 'usage: /foundation-diagram <ID>',
     init: load,
@@ -164,8 +179,8 @@ export default function register(sdk) {
         const parentIndex = rows.findIndex(row => row.id === selected.parent)
         return parentIndex >= 0 ? { ...state, selected: parentIndex } : state
       }
-      if (ch === 's') return save(state)
-      if (selected && ['a', 'o', 'h'].includes(ch)) {
+      if (ch === 's' && state.type !== 'flow') return save(state)
+      if (state.type !== 'flow' && selected && ['a', 'o', 'h'].includes(ch)) {
         const value = { a: 'agree', o: 'object', h: 'hold' }[ch]
         const marks = { ...state.marks }
         if (marks[selected.id] === value) delete marks[selected.id]
@@ -176,10 +191,19 @@ export default function register(sdk) {
     },
     render({ state, t }) {
       const rows = visibleNodes(state)
-      const content = [h(Text, { key: 'title', bold: true, color: t.color.label }, `ロジックツリー: ${state.id || '(IDなし)'}`)]
+      const content = [h(Text, { key: 'title', bold: true, color: t.color.label }, `${state.type === 'flow' ? 'フロー図' : 'ロジックツリー'}: ${state.id || '(IDなし)'}`)]
       if (state.error && !state.nodes.length) content.push(h(Text, { key: 'load-error', color: t.color.error }, `読み込めない: ${state.error}`))
       else {
         for (const [index, row] of rows.entries()) {
+          if (state.type === 'flow') {
+            content.push(h(Text, { key: row.id, color: index === state.selected ? t.color.primary : t.color.text }, `${index === state.selected ? '›' : ' '} ${row.label}  (${row.id})`))
+            const outgoing = state.edges.filter(edge => edge.from === row.id)
+            for (const edge of outgoing) {
+              const target = state.nodes.find(node => node.id === edge.to)
+              content.push(h(Text, { key: `${edge.from}-${edge.to}`, color: t.color.muted }, `    └─ ${edge.label ? `${edge.label} → ` : '→ '}${target.label}  (${target.id})`))
+            }
+            continue
+          }
           const mark = state.marks[row.id]
           const marker = mark === 'agree' ? '✓' : mark === 'object' ? '×' : mark === 'hold' ? '…' : ' '
           const branch = row.hasChildren ? (state.collapsed.includes(row.id) ? '▸' : '▾') : ' '
@@ -187,7 +211,7 @@ export default function register(sdk) {
           content.push(h(Text, { key: row.id, color: index === state.selected ? t.color.primary : t.color.text }, line))
         }
         if (state.error) content.push(h(Text, { key: 'error', color: t.color.error }, state.error))
-        content.push(h(Text, { key: 'help', color: t.color.muted }, '↑↓ 移動  ←→/Enter 開閉  a agree  o object  h hold  s 保存  q/Esc 閉じる'))
+        content.push(h(Text, { key: 'help', color: t.color.muted }, state.type === 'flow' ? '↑↓ 移動  q/Esc 閉じる' : '↑↓ 移動  ←→/Enter 開閉  a agree  o object  h hold  s 保存  q/Esc 閉じる'))
       }
       return h(sdk.Overlay, null, h(Dialog, { width: 88 }, ...content))
     }

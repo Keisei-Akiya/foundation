@@ -26,6 +26,35 @@ test('registers under the foundation-diagram widget command', () => {
   assert.equal(app.usage, 'usage: /foundation-diagram <ID>')
 })
 
+test('loads and displays flow nodes, labeled edges, and branches read-only', () => {
+  const id = 'flow-view'
+  fs.writeFileSync(path.join(diagrams, `${id}.json`), JSON.stringify({
+    version: 1, type: 'flow', title: 'Decision flow',
+    body: {
+      nodes: [{ id: 'start', label: '開始' }, { id: 'yes', label: '承認' }, { id: 'no', label: '差戻し' }],
+      edges: [{ from: 'start', to: 'yes', label: 'はい' }, { from: 'start', to: 'no', label: 'いいえ' }],
+    },
+  }))
+  const state = app.init(id)
+  assert.equal(state.error, '')
+  assert.equal(state.type, 'flow')
+  const rendered = app.render({ state, t: { color: { label: '', error: 'error', primary: 'primary', text: 'text', muted: 'muted' } } })
+  const text = JSON.stringify(rendered)
+  for (const value of ['フロー図', '開始', '承認', '差戻し', 'はい', 'いいえ']) assert.match(text, new RegExp(value))
+  assert.equal(reduce(state, 'a').marks.start, undefined)
+  assert.equal(reduce(state, 's'), state)
+  assert.equal(fs.existsSync(reviewPath(id)), false)
+})
+
+test('rejects malformed flow edges', () => {
+  const id = 'bad-flow'
+  fs.writeFileSync(path.join(diagrams, `${id}.json`), JSON.stringify({
+    version: 1, type: 'flow', title: 'Bad flow',
+    body: { nodes: [{ id: 'start', label: '開始' }], edges: [{ from: 'start', to: 'missing', label: null }] },
+  }))
+  assert.match(app.init(id).error, /invalid flow edge/)
+})
+
 function writeTree(id, nodes = [{ id: 'root', label: 'Root', parent: null }, { id: 'leaf', label: 'Leaf', parent: 'root' }]) {
   fs.writeFileSync(path.join(diagrams, `${id}.json`), JSON.stringify({ version: 1, type: 'tree', title: 'Test tree', body: { nodes } }))
 }
