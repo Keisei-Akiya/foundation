@@ -5,6 +5,7 @@ use std::process::Command;
 use super::worktrunk_guard::{basename, command_segments, git_subcommand, skip_prefix};
 
 const REMOTE: &str = "origin";
+const CHAINED_PUSH: &str = "git push は他のコマンドと連結せず、単独のコマンドで実行する。push 前に origin の base へ rebase するため。";
 const SHARED_BRANCHES: &[&str] = &["main", "master", "develop", "trunk"];
 const SKIP_FLAGS: &[&str] = &[
     "--delete",
@@ -131,6 +132,41 @@ fn remote_default(git: &Git) -> Option<String> {
         })
 }
 
+/// A remote ref that HEAD could be rebased onto. Field order is the ranking order.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Candidate {
+    ahead: usize,
+    non_default: bool,
+    name: String,
+}
+
+fn is_candidate_name(name: &str, own: &str) -> bool {
+    name != REMOTE && name != "origin/HEAD" && name != own
+}
+
+/// Picks the candidate HEAD diverged from most recently, preferring the default branch on ties.
+fn pick_base(candidates: impl IntoIterator<Item = Candidate>) -> Option<String> {
+    candidates.into_iter().min().map(|candidate| candidate.name)
+}
+
+fn measure(git: &Git, name: &str, head: &str, default: Option<&str>) -> Option<Candidate> {
+    let tip = git.run(&["rev-parse", name]).ok()?;
+    let ref_is_ahead = tip != head && git.ok(&["merge-base", "--is-ancestor", "HEAD", name]);
+    if ref_is_ahead {
+        return None;
+    }
+    let ahead = git
+        .run(&["rev-list", "--count", &format!("{name}..HEAD")])
+        .ok()?
+        .parse()
+        .ok()?;
+    Some(Candidate {
+        ahead,
+        non_default: default != Some(name),
+        name: name.to_owned(),
+    })
+}
+
 /// Picks the remote branch that HEAD diverged from most recently.
 fn find_base(git: &Git, branch: &str, default: Option<&str>) -> Option<String> {
     let own = format!("{REMOTE}/{branch}");
@@ -142,26 +178,12 @@ fn find_base(git: &Git, branch: &str, default: Option<&str>) -> Option<String> {
             "refs/remotes/origin",
         ])
         .ok()?;
-    let mut candidates: Vec<(usize, bool, String)> = refs
+    let candidates = refs
         .lines()
         .map(str::trim)
-        .filter(|name| *name != REMOTE && *name != "origin/HEAD" && *name != own)
-        .filter_map(|name| {
-            let tip = git.run(&["rev-parse", name]).ok()?;
-            let descends = git.ok(&["merge-base", "--is-ancestor", "HEAD", name]);
-            if descends && tip != head {
-                return None;
-            }
-            let ahead: usize = git
-                .run(&["rev-list", "--count", &format!("{name}..HEAD")])
-                .ok()?
-                .parse()
-                .ok()?;
-            Some((ahead, default != Some(name), name.to_owned()))
-        })
-        .collect();
-    candidates.sort();
-    candidates.into_iter().next().map(|(_, _, name)| name)
+        .filter(|name| is_candidate_name(name, &own))
+        .filter_map(|name| measure(git, name, &head, default));
+    pick_base(candidates)
 }
 
 fn shell_quote(word: &str) -> String {
@@ -188,98 +210,149 @@ fn rewrite(push: &Push, extra: Option<&str>, notice: &str) -> String {
     format!("echo {} >&2 && {command}", shell_quote(notice))
 }
 
-fn rebase_and_prepare(git: &Git, push: &Push) -> Decision {
-    let Ok(branch) = git.run(&["symbolic-ref", "--short", "-q", "HEAD"]) else {
-        return Decision::Allow;
-    };
-    if git.run(&["remote", "get-url", REMOTE]).is_err() {
-        return Decision::Allow;
-    }
-    if let Err(error) = git.run(&["fetch", REMOTE]) {
-        return Decision::Block(format!(
-            "push 前の fetch に失敗したため push を止めた。 {error}"
-        ));
-    }
-    let default = remote_default(git);
-    let default_short = default
-        .as_deref()
-        .and_then(|name| name.strip_prefix("origin/"));
-    if SHARED_BRANCHES.contains(&branch.as_str()) || default_short == Some(branch.as_str()) {
-        return Decision::Allow;
-    }
-    let Some(base) = find_base(git, &branch, default.as_deref()) else {
-        return Decision::Allow;
-    };
-    if git.run(&["status", "--porcelain", "--untracked-files=no"]) != Ok(String::new()) {
-        return Decision::Block(format!(
-            "未コミットの変更があり、{base} へ rebase できない。コミットか stash してから push する。"
-        ));
-    }
-    let before = git.run(&["rev-parse", "HEAD"]).unwrap_or_default();
-    if !git.ok(&["merge-base", "--is-ancestor", &base, "HEAD"]) {
-        if let Err(error) = git.run(&["rebase", &base]) {
-            let _ = git.run(&["rebase", "--abort"]);
-            return Decision::Block(format!(
-                "{base} への rebase が衝突したため中止し、元の状態へ戻した。手動で解決してから push する。 {error}"
-            ));
-        }
-    }
-    let after = git.run(&["rev-parse", "HEAD"]).unwrap_or_default();
-    if before == after {
-        return Decision::Allow;
-    }
-    let own = format!("{REMOTE}/{branch}");
-    let diverged = git
-        .run(&["rev-parse", "--verify", "--quiet", &own])
-        .ok()
-        .filter(|_| !git.ok(&["merge-base", "--is-ancestor", &own, "HEAD"]));
-    let lease = diverged.map(|sha| format!("--force-with-lease={branch}:{sha}"));
-    let notice = match &lease {
-        Some(_) => format!("foundation push-rebase: {base} へ rebase した。履歴が変わったため --force-with-lease で push する。"),
-        None => format!("foundation push-rebase: {base} へ rebase した。"),
-    };
-    Decision::Modify(rewrite(push, lease.as_deref(), &notice))
+fn is_shared_branch(branch: &str, default_branch: Option<&str>) -> bool {
+    SHARED_BRANCHES.contains(&branch) || default_branch == Some(branch)
 }
 
-fn decide(payload: &Value) -> Decision {
-    let profile = payload.get("profile");
-    if (profile.is_some() && profile.and_then(Value::as_str) != Some("default"))
-        || payload.get("tool_name").and_then(Value::as_str) != Some("terminal")
-    {
-        return Decision::Allow;
+/// `--force-with-lease` pinned to the remote tip we saw, only when that tip is not in our history.
+fn lease_flag(branch: &str, diverged_remote_tip: Option<&str>) -> Option<String> {
+    diverged_remote_tip.map(|sha| format!("--force-with-lease={branch}:{sha}"))
+}
+
+fn notice(base: &str, leased: bool) -> String {
+    if leased {
+        format!("foundation push-rebase: {base} へ rebase した。履歴が変わったため --force-with-lease で push する。")
+    } else {
+        format!("foundation push-rebase: {base} へ rebase した。")
     }
-    let input = payload.get("tool_input").or_else(|| payload.get("args"));
-    let Some(command) = input
-        .and_then(|value| value.get("command"))
-        .and_then(Value::as_str)
-    else {
-        return Decision::Allow;
-    };
-    let Some(segments) = command_segments(command) else {
-        return Decision::Allow;
-    };
-    let push = match find_push(&segments) {
-        Ok(Some(push)) => push,
-        Ok(None) => return Decision::Allow,
-        Err(()) => {
-            return Decision::Block(
-                "git push は他のコマンドと連結せず、単独のコマンドで実行する。push 前に origin の base へ rebase するため。".to_owned(),
-            )
-        }
-    };
-    if !is_plain_push(push.rest) {
-        return Decision::Allow;
+}
+
+/// `Err` carries a decision that ends the flow early.
+type Early<T> = Result<T, Decision>;
+
+fn current_branch(git: &Git) -> Early<String> {
+    git.run(&["symbolic-ref", "--short", "-q", "HEAD"])
+        .map_err(|_| Decision::Allow)
+}
+
+fn require_remote(git: &Git) -> Early<()> {
+    git.run(&["remote", "get-url", REMOTE])
+        .map(drop)
+        .map_err(|_| Decision::Allow)
+}
+
+fn fetch(git: &Git) -> Early<()> {
+    git.run(&["fetch", REMOTE]).map(drop).map_err(|error| {
+        Decision::Block(format!(
+            "push 前の fetch に失敗したため push を止めた。 {error}"
+        ))
+    })
+}
+
+fn require_clean(git: &Git, base: &str) -> Early<()> {
+    match git.run(&["status", "--porcelain", "--untracked-files=no"]) {
+        Ok(status) if status.is_empty() => Ok(()),
+        _ => Err(Decision::Block(format!(
+            "未コミットの変更があり、{base} へ rebase できない。コミットか stash してから push する。"
+        ))),
     }
+}
+
+fn rebase_onto(git: &Git, base: &str) -> Early<()> {
+    if git.ok(&["merge-base", "--is-ancestor", base, "HEAD"]) {
+        return Ok(());
+    }
+    git.run(&["rebase", base]).map(drop).map_err(|error| {
+        let _ = git.run(&["rebase", "--abort"]);
+        Decision::Block(format!(
+            "{base} への rebase が衝突したため中止し、元の状態へ戻した。手動で解決してから push する。 {error}"
+        ))
+    })
+}
+
+fn head(git: &Git) -> String {
+    git.run(&["rev-parse", "HEAD"]).unwrap_or_default()
+}
+
+fn diverged_remote_tip(git: &Git, branch: &str) -> Option<String> {
+    let own = format!("{REMOTE}/{branch}");
+    git.run(&["rev-parse", "--verify", "--quiet", &own])
+        .ok()
+        .filter(|_| !git.ok(&["merge-base", "--is-ancestor", &own, "HEAD"]))
+}
+
+fn prepare(git: &Git, push: &Push) -> Early<Decision> {
+    let branch = current_branch(git)?;
+    require_remote(git)?;
+    fetch(git)?;
+    let default = remote_default(git);
+    let default_branch = default
+        .as_deref()
+        .and_then(|name| name.strip_prefix("origin/"));
+    if is_shared_branch(&branch, default_branch) {
+        return Ok(Decision::Allow);
+    }
+    let base = find_base(git, &branch, default.as_deref()).ok_or(Decision::Allow)?;
+    require_clean(git, &base)?;
+    let before = head(git);
+    rebase_onto(git, &base)?;
+    if head(git) == before {
+        return Ok(Decision::Allow);
+    }
+    let lease = lease_flag(&branch, diverged_remote_tip(git, &branch).as_deref());
+    let command = rewrite(push, lease.as_deref(), &notice(&base, lease.is_some()));
+    Ok(Decision::Modify(command))
+}
+
+struct Request<'a> {
+    command: &'a str,
+    workdir: &'a str,
+}
+
+/// `None` when the payload is not a terminal call of the default profile.
+fn parse_request(payload: &Value) -> Option<Request<'_>> {
+    let other_profile = payload
+        .get("profile")
+        .is_some_and(|profile| profile.as_str() != Some("default"));
+    let is_terminal = payload.get("tool_name").and_then(Value::as_str) == Some("terminal");
+    if other_profile || !is_terminal {
+        return None;
+    }
+    let input = payload.get("tool_input").or_else(|| payload.get("args"))?;
+    let command = input.get("command").and_then(Value::as_str)?;
     let workdir = input
-        .and_then(|value| value.get("workdir"))
+        .get("workdir")
         .and_then(Value::as_str)
         .or_else(|| payload.get("cwd").and_then(Value::as_str))
         .unwrap_or(".");
-    let dir = match git_dir_option(&push) {
+    Some(Request { command, workdir })
+}
+
+fn push_dir(workdir: &str, push: &Push) -> PathBuf {
+    match git_dir_option(push) {
         Some(option) => Path::new(workdir).join(option),
         None => PathBuf::from(workdir),
+    }
+}
+
+fn decide(payload: &Value) -> Decision {
+    let Some(request) = parse_request(payload) else {
+        return Decision::Allow;
     };
-    rebase_and_prepare(&Git { dir }, &push)
+    let Some(segments) = command_segments(request.command) else {
+        return Decision::Allow;
+    };
+    match find_push(&segments) {
+        Ok(None) => Decision::Allow,
+        Err(()) => Decision::Block(CHAINED_PUSH.to_owned()),
+        Ok(Some(push)) if !is_plain_push(push.rest) => Decision::Allow,
+        Ok(Some(push)) => {
+            let git = Git {
+                dir: push_dir(request.workdir, &push),
+            };
+            prepare(&git, &push).unwrap_or_else(|early| early)
+        }
+    }
 }
 
 /// Prints the decision using the hook's stable JSON protocol.
@@ -290,5 +363,90 @@ pub fn run(payload: &Value) {
         Decision::Modify(command) => {
             println!("{}", json!({"action":"modify","args":{"command":command}}))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn candidate(name: &str, ahead: usize, non_default: bool) -> Candidate {
+        Candidate {
+            ahead,
+            non_default,
+            name: name.to_owned(),
+        }
+    }
+
+    #[test]
+    fn nearest_base_wins() {
+        let picked = pick_base([
+            candidate("origin/main", 5, false),
+            candidate("origin/dev", 2, true),
+        ]);
+        assert_eq!(picked.as_deref(), Some("origin/dev"));
+    }
+
+    #[test]
+    fn default_branch_wins_a_tie() {
+        let picked = pick_base([
+            candidate("origin/dev", 2, true),
+            candidate("origin/main", 2, false),
+        ]);
+        assert_eq!(picked.as_deref(), Some("origin/main"));
+    }
+
+    #[test]
+    fn no_candidates_means_no_base() {
+        assert_eq!(pick_base([]), None);
+    }
+
+    #[test]
+    fn own_and_symbolic_refs_are_not_candidates() {
+        assert!(!is_candidate_name("origin", "origin/feat"));
+        assert!(!is_candidate_name("origin/HEAD", "origin/feat"));
+        assert!(!is_candidate_name("origin/feat", "origin/feat"));
+        assert!(is_candidate_name("origin/main", "origin/feat"));
+    }
+
+    #[test]
+    fn shared_and_default_branches_are_never_rebased() {
+        assert!(is_shared_branch("main", None));
+        assert!(is_shared_branch("release", Some("release")));
+        assert!(!is_shared_branch("feat/x", Some("main")));
+    }
+
+    #[test]
+    fn lease_is_pinned_to_the_seen_remote_tip() {
+        assert_eq!(
+            lease_flag("feat/x", Some("abc123")).as_deref(),
+            Some("--force-with-lease=feat/x:abc123")
+        );
+        assert_eq!(lease_flag("feat/x", None), None);
+    }
+
+    #[test]
+    fn notice_mentions_force_only_when_leased() {
+        assert!(notice("origin/main", true).contains("--force-with-lease"));
+        assert!(!notice("origin/main", false).contains("--force-with-lease"));
+    }
+
+    #[test]
+    fn other_profiles_and_tools_are_ignored() {
+        let terminal = json!({"tool_name":"terminal","tool_input":{"command":"git push"}});
+        assert!(parse_request(&terminal).is_some());
+        let other =
+            json!({"profile":"x","tool_name":"terminal","tool_input":{"command":"git push"}});
+        assert!(parse_request(&other).is_none());
+        let browser = json!({"tool_name":"browser","tool_input":{"command":"git push"}});
+        assert!(parse_request(&browser).is_none());
+    }
+
+    #[test]
+    fn workdir_falls_back_to_cwd_then_dot() {
+        let with_cwd = json!({"tool_name":"terminal","cwd":"/w","tool_input":{"command":"x"}});
+        assert_eq!(parse_request(&with_cwd).unwrap().workdir, "/w");
+        let bare = json!({"tool_name":"terminal","tool_input":{"command":"x"}});
+        assert_eq!(parse_request(&bare).unwrap().workdir, ".");
     }
 }
