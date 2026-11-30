@@ -136,6 +136,12 @@ pub const HOOK_IDS: &[HookId] = &[
         ecc_ids: &[],
     },
     HookId {
+        id: "pre:terminal:push-rebase",
+        subcommand: Some("push-rebase"),
+        aliases: &[],
+        ecc_ids: &[],
+    },
+    HookId {
         id: "post:dispatcher:async",
         subcommand: Some("post-async"),
         aliases: &[],
