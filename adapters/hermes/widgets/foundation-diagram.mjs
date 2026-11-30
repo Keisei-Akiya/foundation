@@ -1,3 +1,4 @@
+// Managed by foundation. Do not edit this copy.
 // File reads inside widgets and Esc delivery during IME composition remain unverified on the real TUI.
 // The widget keeps edits in memory until an explicit save.
 export default function register(sdk) {
@@ -76,7 +77,7 @@ export default function register(sdk) {
   function load(arg) {
     const id = arg.trim()
     if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) {
-      return { id, error: 'usage: /tree-review <ID>', nodes: [], marks: {}, selected: 0, collapsed: [], dirty: false }
+      return { id, error: 'usage: /foundation-diagram <ID>', nodes: [], marks: {}, selected: 0, collapsed: [], dirty: false }
     }
     try {
       const files = storage(id)
@@ -135,10 +136,10 @@ export default function register(sdk) {
   }
 
   defineWidgetApp({
-    id: 'tree-review',
+    id: 'foundation-diagram',
     help: 'ロジックツリーを確認して印を付ける (arg: ID)',
     mode: 'modal',
-    usage: 'usage: /tree-review <ID>',
+    usage: 'usage: /foundation-diagram <ID>',
     init: load,
     reduce(state, { ch, key }) {
       if (key?.escape || ch === 'q') return null

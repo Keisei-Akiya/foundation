@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import register from './logic-tree-review.mjs'
+import register from './foundation-diagram.mjs'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'foundation-tree-review-'))
 process.env.HERMES_HOME = root
@@ -20,6 +20,11 @@ register({
 })
 
 test.after(() => fs.rmSync(root, { recursive: true, force: true }))
+
+test('registers under the foundation-diagram widget command', () => {
+  assert.equal(app.id, 'foundation-diagram')
+  assert.equal(app.usage, 'usage: /foundation-diagram <ID>')
+})
 
 function writeTree(id, nodes = [{ id: 'root', label: 'Root', parent: null }, { id: 'leaf', label: 'Leaf', parent: 'root' }]) {
   fs.writeFileSync(path.join(diagrams, `${id}.json`), JSON.stringify({ version: 1, type: 'tree', title: 'Test tree', body: { nodes } }))
