@@ -32,7 +32,7 @@ Hermes CLIが見つからない場合は、配置を完了した後にエラー�
 
 ## 定期 pruning
 
-インストーラーは毎日04:30に、配布済みの `foundation-prune.sh` を実行するcrontabを登録する。
+インストーラーは、役目を終えたworktreeを定期的に掃除する処理をcrontabに登録する。
 設定や移行の詳細は [定期 pruning](docs/worktree-prune.md) を参照。
 
 ## ロジックツリーのTUI widget
