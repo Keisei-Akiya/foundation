@@ -143,7 +143,7 @@ pub(super) fn run(args: &[String]) -> ResultValue<(String, i32)> {
             let id = &args[2];
             tree::validate_id(id)?;
             let mut cells = Vec::new();
-            for pair in args[7..].chunks_exact(2) {
+            for pair in args[7..].as_chunks::<2>().0 {
                 if pair[0] != "--cell" {
                     return Err(usage());
                 }
