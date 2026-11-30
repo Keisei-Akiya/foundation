@@ -32,3 +32,9 @@ Rust で関数型の考え方を使って実装するときの書き方をまと
 7. （原則5）変換は iterator の `map` と `filter`、集計は `fold` で書く。
 8. （原則1）外部との境界は trait（port）にし、実装（adapter）を副作用層に置く。
    純粋層のテストは、副作用層を使わずに値だけで書く。
+
+## clippy
+
+Rust の純粋層と副作用層に適用する lint と設定の雛形は、`references/clippy.md` を参照する。
+定義は対象リポジトリで行い、実行は hook に任せる。
+`clippy.toml` の雛形は `references/clippy.toml` にある。

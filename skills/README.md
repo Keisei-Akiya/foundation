@@ -32,7 +32,7 @@
 原則（根）の下に、書き方とチェックの仕方（中間）があり、その下に言語別のスキル（葉）がある。
 
 - 書き方
-  - `fp-rust/`: 原則を Rust の `enum`、newtype、`Result`、typestate に当てはめる書き方。
+  - `fp-rust/`: 原則を Rust の `enum`、newtype、`Result`、typestate に当てはめ、clippy で確認する方法。
 - チェックの仕方
   - `decision-review/`: 言語共通の関数型設計に関する絞った質問を含む。
     決定的な機械チェックはプロジェクトの hook が担い、複雑な設計判断は LLM が確認する。
