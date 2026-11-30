@@ -7,6 +7,7 @@
 
 - `decision-model-knowledge/`: 判断モデル、Jev、質問と回答の型の概念。
 - `decide-cli/`: `foundation decide` の使い方。
+- `diagram-type-selection/`: 図の大分類と実装済み図型を二段階で選び、該当しない場合に `none` へ戻す手順。
 
 ## 検索
 
