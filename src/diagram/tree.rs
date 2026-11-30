@@ -267,7 +267,7 @@ fn review_marks(id: &str) -> Result<ReviewMarks, (i32, String)> {
     }
     Ok(Some(Ok(parsed)))
 }
-fn validate_id(id: &str) -> Result<(), (i32, String)> {
+pub(crate) fn validate_id(id: &str) -> Result<(), (i32, String)> {
     if id.is_empty()
         || id.len() > 80
         || !id
@@ -478,7 +478,7 @@ fn render(title_lines: &[String], rows: &[Row], width: usize, wrapped: bool) -> 
     }
     out
 }
-fn path(id: &str) -> Result<PathBuf, (i32, String)> {
+pub(crate) fn path(id: &str) -> Result<PathBuf, (i32, String)> {
     let mut dir = home()?;
     for component in ["plugin-data", "foundation", "diagrams"] {
         dir.push(component);
@@ -532,7 +532,7 @@ fn read(id: &str) -> Result<Document, (i32, String)> {
     validate(&doc)?;
     Ok(doc)
 }
-fn atomic_write(p: &Path, doc: &Document) -> Result<(), (i32, String)> {
+pub(crate) fn atomic_write<T: Serialize>(p: &Path, doc: &T) -> Result<(), (i32, String)> {
     let parent = p.parent().ok_or((1, "invalid diagram path".into()))?;
     let name = p.file_name().unwrap_or_default().to_string_lossy();
     let temp = parent.join(format!(".{name}.{}.tmp", std::process::id()));

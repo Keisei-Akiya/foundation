@@ -1,9 +1,14 @@
 use std::env;
 
+mod table;
 mod tree;
 
 pub fn run(args: &[String]) -> i32 {
-    match tree::run(args) {
+    let result = match args.first().map(String::as_str) {
+        Some("table") => table::run(args),
+        _ => tree::run(args),
+    };
+    match result {
         Ok((output, code)) => {
             if !output.is_empty() {
                 println!("{output}");
