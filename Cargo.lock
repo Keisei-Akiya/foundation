@@ -93,7 +93,7 @@ dependencies = [
 
 [[package]]
 name = "foundation"
-version = "0.0.39"
+version = "0.0.40"
 dependencies = [
  "regex",
  "serde",
