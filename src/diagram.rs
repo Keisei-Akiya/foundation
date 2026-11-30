@@ -1,10 +1,14 @@
 use std::env;
 
+mod checklist;
+mod quadrant;
 mod table;
 mod tree;
 
 pub fn run(args: &[String]) -> i32 {
     let result = match args.first().map(String::as_str) {
+        Some("checklist") => checklist::run(args),
+        Some("quadrant") => quadrant::run(args),
         Some("table") => table::run(args),
         _ => tree::run(args),
     };

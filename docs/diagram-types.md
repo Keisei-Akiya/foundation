@@ -21,6 +21,8 @@
 | --- | --- | --- |
 | `tree` | `src/diagram/tree.rs` | 階層・論理の筋道 |
 | `table` | `src/diagram/table.rs` | 対比・比較マトリクス |
+| `quadrant` | `src/diagram/quadrant.rs` | 2軸上の位置づけ |
+| `checklist` | `src/diagram/checklist.rs` | 項目と進捗の確認 |
 
 判断モデルの型選択は #177 の担当範囲である。
 選択肢を更新するときは `table` を「対比」分類に含める。
