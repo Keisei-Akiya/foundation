@@ -1,11 +1,15 @@
 use std::env;
 
+mod sequence;
 mod table;
+mod timeline;
 mod tree;
 
 pub fn run(args: &[String]) -> i32 {
     let result = match args.first().map(String::as_str) {
+        Some("sequence") => sequence::run(args),
         Some("table") => table::run(args),
+        Some("timeline") => timeline::run(args),
         _ => tree::run(args),
     };
     match result {
