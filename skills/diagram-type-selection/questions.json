@@ -1,0 +1,26 @@
+{
+  "category": {
+    "name": "category",
+    "type": "choice",
+    "instructions": "依頼文と直前のAI発言から、図で扱う対象の大分類を1つ選ぶ。図にする必要がない、または情報が足りなければ none を選ぶ。",
+    "choices": [
+      {"value": "flow", "description": "手順、状態遷移、分岐"},
+      {"value": "contrast", "description": "複数案や対象の違い"},
+      {"value": "hierarchy", "description": "親子関係や理由の階層"},
+      {"value": "data", "description": "数値、時系列、分布、尺度"},
+      {"value": "choice", "description": "選択肢、確認項目、判断結果"},
+      {"value": "none", "description": "図が不要、情報不足、根拠不足"}
+    ]
+  },
+  "type": {
+    "hierarchy": {
+      "name": "diagram_type",
+      "type": "choice",
+      "instructions": "hierarchy 分類の依頼を、実装済みの図型で表せるか判断する。適合しなければ none を選ぶ。",
+      "choices": [
+        {"value": "tree", "description": "親子関係や理由を階層で表すロジックツリー"},
+        {"value": "none", "description": "tree では意味を保てない、または情報不足"}
+      ]
+    }
+  }
+}
