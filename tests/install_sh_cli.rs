@@ -146,6 +146,27 @@ fn installs_archive_and_enables_hermes_plugin() {
         "#!/bin/sh\nexit 0\n",
     )
     .unwrap();
+    for script in [
+        "install-prune.sh",
+        "prune-migrate-legacy.py",
+        "prune-update-crontab.py",
+    ] {
+        fs::copy(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("scripts")
+                .join(script),
+            payload.join("scripts").join(script),
+        )
+        .unwrap();
+    }
+    checked_output(
+        "chmod",
+        &[
+            "+x",
+            payload.join("scripts/install-prune.sh").to_str().unwrap(),
+        ],
+        root,
+    );
     fs::write(
         &crontab_file,
         format!("# unrelated foundation-prune note\n30 4 * * * /home/test/bin/foundation-prune-extra\n30 4 * * * {} >> {}/infra/logs/foundation-prune.log 2>&1\n30 4 * * * ~/bin/foundation-prune\n30 5 * * * {}/bin/foundation-prune >> {}/infra/logs/foundation-prune.log 2>&1\n", isolated_home.join("bin/foundation-prune").display(), isolated_home.display(), isolated_home.display(), isolated_home.display()),
