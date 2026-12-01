@@ -20,9 +20,12 @@
 | CLI 型 | モジュール | 表示目的 |
 | --- | --- | --- |
 | `tree` | `src/diagram/tree.rs` | 階層・論理の筋道 |
+| `flow` | `src/diagram/flow.rs` | 有向の手順・状態遷移と分岐 |
+| `sequence` | `src/diagram/sequence.rs` | メッセージの順序と参加者間のやりとり |
 | `table` | `src/diagram/table.rs` | 対比・比較マトリクス |
 | `quadrant` | `src/diagram/quadrant.rs` | 2軸上の位置づけ |
 | `checklist` | `src/diagram/checklist.rs` | 項目と進捗の確認 |
+| `timeline` | `src/diagram/timeline.rs` | 日付順の出来事と経過 |
 
 判断モデルの型選択は #177 の担当範囲である。
 選択肢を更新するときは `table` を「対比」分類に含める。

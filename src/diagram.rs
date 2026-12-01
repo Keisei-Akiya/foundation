@@ -1,8 +1,11 @@
 use std::env;
 
 mod checklist;
+mod flow;
 mod quadrant;
+mod sequence;
 mod table;
+mod timeline;
 mod tree;
 
 pub fn run(args: &[String]) -> i32 {
@@ -28,8 +31,11 @@ pub fn run(args: &[String]) -> i32 {
     };
     let result = match args.first().map(String::as_str) {
         Some("checklist") => checklist::run(args),
+        Some("flow") => flow::run(args),
         Some("quadrant") => quadrant::run(args),
+        Some("sequence") => sequence::run(args),
         Some("table") => table::run(args),
+        Some("timeline") => timeline::run(args),
         _ => tree::run(args),
     };
     match result {
@@ -63,6 +69,40 @@ fn write_id(args: &[String]) -> Option<&str> {
             args.len() == 9 && args[3] == "--id" && args[5] == "--parent" && args[7] == "--label"
         }
         ("tree", "remove") => args.len() == 4,
+        ("flow", "create") => {
+            args.len() == 9
+                && args[3] == "--title"
+                && args[5] == "--node-id"
+                && args[7] == "--node-label"
+        }
+        ("flow", "node-add" | "node-set") => {
+            args.len() == 7 && args[3] == "--id" && args[5] == "--label"
+        }
+        ("flow", "node-remove") => args.len() == 4,
+        ("flow", "edge-add" | "edge-remove") => {
+            (args.len() == 7
+                || (operation == "edge-add" && args.len() == 8 && args[7].starts_with("--label=")))
+                && args[3] == "--from"
+                && args[5] == "--to"
+        }
+        ("sequence", "create") => {
+            args.len() == 7 && args[3] == "--title" && args[5] == "--participant"
+        }
+        ("sequence", "participant-add" | "participant-remove" | "event-remove")
+        | ("timeline", "event-remove") => args.len() == 4,
+        ("sequence", "event-add" | "event-set") => {
+            args.len() == 10
+                && args[3] == "--id"
+                && args[5] == "--from"
+                && args[7] == "--to"
+                && args[9].starts_with("--message=")
+        }
+        ("timeline", "event-add" | "event-set") => {
+            args.len() == 8
+                && args[3] == "--id"
+                && args[5] == "--date"
+                && args[7].starts_with("--label=")
+        }
         ("quadrant", "create") => {
             args.len() == 9
                 && args[3] == "--title"
@@ -77,7 +117,7 @@ fn write_id(args: &[String]) -> Option<&str> {
                 && args[9] == "--y"
         }
         ("quadrant", "remove") => args.len() == 4,
-        ("checklist", "create") => args.len() == 5 && args[3] == "--title",
+        ("checklist" | "timeline", "create") => args.len() == 5 && args[3] == "--title",
         ("checklist", "add" | "set") => {
             args.len() == 7 && args[3] == "--item-id" && args[5] == "--label"
         }
