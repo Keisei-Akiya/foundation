@@ -102,6 +102,17 @@ class DiagramTypeSelectionTests(unittest.TestCase):
         self.assertEqual((invalid_result.returncode, invalid_result.stdout), (0, "none\n"))
         self.assertEqual((failed_result.returncode, failed_result.stdout), (0, "none\n"))
 
+    def test_resolve_unknown_diagram_type_falls_back_to_none(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result_file = self.write_json(
+                directory,
+                "unknown-type.json",
+                {"answers": {"diagram_type": {"type": "choice", "choice": "future-diagram"}}},
+            )
+            result = self.run_spec("resolve", "type", result_file)
+
+        self.assertEqual((result.returncode, result.stdout), (0, "none\n"))
+
     def test_resolve_rejects_malformed_response(self):
         with tempfile.TemporaryDirectory() as directory:
             malformed = Path(directory) / "malformed.json"
