@@ -16,10 +16,11 @@
     "flow": {
       "name": "diagram_type",
       "type": "choice",
-      "instructions": "flow 分類の依頼を、実装済みの図型で表せるか判断する。登場者間の順序付きメッセージなら sequence を選び、手順や状態遷移なら none を選ぶ。",
+      "instructions": "flow 分類の依頼を、実装済みの図型で表せるか判断する。登場者間の順序付きメッセージなら sequence、手順・状態遷移・分岐なら flow を選び、いずれにも適合しないか情報不足なら none を選ぶ。",
       "choices": [
         {"value": "sequence", "description": "登場者間のやり取りを順序付きメッセージで表すシーケンス図"},
-        {"value": "none", "description": "sequence では意味を保てない、または情報不足"}
+        {"value": "flow", "description": "手順、状態遷移、分岐を表す有向フロー"},
+        {"value": "none", "description": "sequence と flow のどちらでも意味を保てない、または情報不足"}
       ]
     },
     "data": {
