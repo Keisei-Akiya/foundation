@@ -109,3 +109,15 @@ Wiki 検索が返す、関連ページの一覧である。
 指示（`new_task`、`standing_rule`）の確率が 0.35 以上 0.65 以下になった状態である。
 
 低信頼のときは、人間に戻す。
+
+## focus の選択（Issue #208）
+
+**focus**
+
+作業の向きを表す、host が持つ4つの候補（`inspect`、`implement`、`verify`、`answer`）である。
+
+**host-owned choice**
+
+候補と制御を host が持ち、`foundation decide` は候補の中から選ぶか、選ばずに人間へ戻すだけにする方式である。
+
+`foundation focus` の結果は助言であり、ツールの制御には使わない。閾値は `intake-hint` の値を仮に流用していて、実測前である。

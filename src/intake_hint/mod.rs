@@ -9,22 +9,33 @@ mod judge;
 use serde_json::{json, Value};
 use std::io::Read;
 
-const USAGE: &str = "usage: foundation intake-hint [--dry-run] [--timeout <secs>]  (stdin: {\"previous_ai_message\": string|null, \"user_message\": string})";
 const QUESTIONS: &str = include_str!("questions.json");
 const MAX_INPUT: u64 = 1024 * 1024;
 
 pub fn run(args: &[String]) -> i32 {
+    run_with("intake-hint", QUESTIONS, judge::judge, args)
+}
+
+/// 入力の検査、`decide` への送信、判定の出力までの共通の流れ。`focus` もこれを使う。
+/// 質問セットと判定関数だけがサブコマンドごとに違う。
+pub(crate) fn run_with(
+    name: &str,
+    questions: &str,
+    judge: fn(&str) -> Value,
+    args: &[String],
+) -> i32 {
+    let usage = format!("usage: foundation {name} [--dry-run] [--timeout <secs>]  (stdin: {{\"previous_ai_message\": string|null, \"user_message\": string}})");
     let (dry_run, timeout) = match parse_args(args) {
         Ok(a) => a,
         Err(e) => {
-            eprintln!("foundation intake-hint: {e}\n{USAGE}");
+            eprintln!("foundation {name}: {e}\n{usage}");
             return 2;
         }
     };
-    let spec = match read_input().and_then(|input| build_spec(&input)) {
+    let spec = match read_input().and_then(|input| build_spec(&input, questions)) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("foundation intake-hint: {e}\n{USAGE}");
+            eprintln!("foundation {name}: {e}\n{usage}");
             return 2;
         }
     };
@@ -33,7 +44,7 @@ pub fn run(args: &[String]) -> i32 {
         return 0;
     }
     let result = match crate::decide::communicate(&spec, timeout) {
-        Ok((text, _usage)) => judge::judge(&text),
+        Ok((text, _usage)) => judge(&text),
         // 本文は出さない。応答が得られなかったという事実だけを返す。
         Err(_) => json!({"route": "human", "reason": "undecidable"}),
     };
@@ -73,7 +84,7 @@ fn read_input() -> Result<Value, String> {
     serde_json::from_str(&raw).map_err(|e| format!("input is not valid JSON: {e}"))
 }
 
-fn build_spec(input: &Value) -> Result<Value, String> {
+fn build_spec(input: &Value, questions: &str) -> Result<Value, String> {
     let obj = input.as_object().ok_or("input must be a JSON object")?;
     let user = obj
         .get("user_message")
@@ -86,7 +97,7 @@ fn build_spec(input: &Value) -> Result<Value, String> {
         Some(_) => return Err("`previous_ai_message` must be a string or null".into()),
     };
     let questions: Value =
-        serde_json::from_str(QUESTIONS).map_err(|e| format!("questions: {e}"))?;
+        serde_json::from_str(questions).map_err(|e| format!("questions: {e}"))?;
     Ok(json!({
         "input": {"previous_ai_message": previous, "user_message": user},
         "questions": questions,

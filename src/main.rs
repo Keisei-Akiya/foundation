@@ -149,6 +149,7 @@ mod desktop_notify;
 mod diagram;
 mod doc_warning;
 mod evaluate_session;
+mod focus;
 mod format_typecheck;
 mod gateguard;
 mod governance_capture;
@@ -189,6 +190,9 @@ fn main() {
     if all.first().map(String::as_str) == Some("intake-hint") {
         std::process::exit(intake_hint::run(&all[1..]));
     }
+    if all.first().map(String::as_str) == Some("focus") {
+        std::process::exit(focus::run(&all[1..]));
+    }
     if all.first().map(String::as_str) == Some("wiki-search") {
         std::process::exit(wiki_search::run(&all[1..]));
     }
@@ -203,7 +207,7 @@ fn main() {
     let command = args.next().unwrap_or_default();
     if args.next().is_some() || hook_ids::find_by_subcommand(&command).is_none() {
         eprintln!(
-            "usage: foundation <config-protection|preflight|hookify|post-observer|lifecycle|worktrunk-guard|push-rebase|decide|intake-hint|wiki-search|diagram|version|update [--check|--version X.Y.Z] [--hermes-home DIR]>"
+            "usage: foundation <config-protection|preflight|hookify|post-observer|lifecycle|worktrunk-guard|push-rebase|decide|intake-hint|focus|wiki-search|diagram|version|update [--check|--version X.Y.Z] [--hermes-home DIR]>"
         );
         std::process::exit(2);
     }
