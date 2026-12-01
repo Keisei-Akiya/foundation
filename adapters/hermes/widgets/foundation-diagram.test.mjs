@@ -174,6 +174,53 @@ test('duplicate IDs, cycles, and invalid root structure are rejected', () => {
   }
 })
 
+test('checklist widget preserves unanswered state, toggles, saves, and reloads CLI state shape', () => {
+  const id = 'checklist-widget'
+  fs.writeFileSync(path.join(diagrams, `${id}.json`), JSON.stringify({ version: 1, type: 'checklist', title: '確認', body: { items: [{ id: 'a', label: '調査する' }, { id: 'b', label: '結論を記録' }] } }))
+  let state = app.init(id)
+  assert.equal(state.error, '')
+  assert.equal(state.checks.a, undefined)
+  assert.match(JSON.stringify(app.render({ state, t: { color: { label: '', error: 'error', primary: 'primary', text: '', muted: '' } } })), /\[\?\] 調査する/)
+  state = reduce(state, ' ', { return: true })
+  assert.equal(state.checks.a, true)
+  state = reduce(state, 's')
+  assert.equal(state.error, '')
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(diagrams, `${id}.checklist.json`), 'utf8')), { version: 1, checks: { a: true } })
+  assert.deepEqual(app.init(id).checks, { a: true })
+})
+
+test('corrupt checklist states and external edits are never overwritten', () => {
+  const id = 'checklist-corrupt'
+  fs.writeFileSync(path.join(diagrams, `${id}.json`), JSON.stringify({ version: 1, type: 'checklist', title: '確認', body: { items: [{ id: 'a', label: '項目' }] } }))
+  const statePath = path.join(diagrams, `${id}.checklist.json`)
+  fs.writeFileSync(statePath, '{')
+  const corrupt = Buffer.from(fs.readFileSync(statePath))
+  const rejected = app.init(id)
+  assert.match(rejected.error, /corrupt checklist state|SyntaxError/)
+  assert.deepEqual(reduce(rejected, 's'), rejected)
+  assert.deepEqual(fs.readFileSync(statePath), corrupt)
+
+  fs.unlinkSync(statePath)
+  let state = app.init(id)
+  state = reduce(state, ' ', { return: true })
+  const external = Buffer.from('{"version":1,"checks":{"a":false}}')
+  fs.writeFileSync(statePath, external)
+  const result = reduce(state, 's')
+  assert.match(result.error, /changed externally/)
+  assert.deepEqual(fs.readFileSync(statePath), external)
+})
+
+test('quadrant widget renders axes, Japanese labels, coordinates, and rejects edits', () => {
+  const id = 'quadrant-widget'
+  fs.writeFileSync(path.join(diagrams, `${id}.json`), JSON.stringify({ version: 1, type: 'quadrant', title: '優先度', body: { x_label: '効果', y_label: '緊急度', points: [{ id: 'a', label: '対応', x: 4, y: -2 }] } }))
+  const state = app.init(id)
+  assert.equal(state.type, 'quadrant')
+  const rendered = JSON.stringify(app.render({ state, t: { color: { label: '', error: 'error', primary: '', text: '', muted: '' } } }))
+  assert.match(rendered, /横: 効果  縦: 緊急度/)
+  assert.match(rendered, /\(4, -2\) 対応/)
+  assert.equal(reduce(state, ' '), state)
+})
+
 test('normal save and reload persists marks', () => {
   const id = 'save-reload'
   writeTree(id)
