@@ -1,14 +1,38 @@
 use std::env;
 
+mod checklist;
 mod flow;
+mod quadrant;
 mod sequence;
 mod table;
 mod timeline;
 mod tree;
 
 pub fn run(args: &[String]) -> i32 {
+    let _lock = match write_id(args) {
+        Some(id) => {
+            if let Err((code, message)) = tree::validate_id(id) {
+                eprintln!("{message}");
+                return code;
+            }
+            if let Err((code, message)) = tree::path(id) {
+                eprintln!("{message}");
+                return code;
+            }
+            match tree::acquire_write_lock(id) {
+                Ok(lock) => Some(lock),
+                Err((code, message)) => {
+                    eprintln!("{message}");
+                    return code;
+                }
+            }
+        }
+        None => None,
+    };
     let result = match args.first().map(String::as_str) {
+        Some("checklist") => checklist::run(args),
         Some("flow") => flow::run(args),
+        Some("quadrant") => quadrant::run(args),
         Some("sequence") => sequence::run(args),
         Some("table") => table::run(args),
         Some("timeline") => timeline::run(args),
@@ -28,6 +52,103 @@ pub fn run(args: &[String]) -> i32 {
             code
         }
     }
+}
+
+fn write_id(args: &[String]) -> Option<&str> {
+    let kind = args.first()?.as_str();
+    let operation = args.get(1)?.as_str();
+    let id = args.get(2)?.as_str();
+    let is_write = match (kind, operation) {
+        ("tree", "create") => {
+            args.len() == 9
+                && args[3] == "--title"
+                && args[5] == "--root-id"
+                && args[7] == "--root-label"
+        }
+        ("tree", "add" | "set") => {
+            args.len() == 9 && args[3] == "--id" && args[5] == "--parent" && args[7] == "--label"
+        }
+        ("tree", "remove") => args.len() == 4,
+        ("flow", "create") => {
+            args.len() == 9
+                && args[3] == "--title"
+                && args[5] == "--node-id"
+                && args[7] == "--node-label"
+        }
+        ("flow", "node-add" | "node-set") => {
+            args.len() == 7 && args[3] == "--id" && args[5] == "--label"
+        }
+        ("flow", "node-remove") => args.len() == 4,
+        ("flow", "edge-add" | "edge-remove") => {
+            (args.len() == 7
+                || (operation == "edge-add" && args.len() == 8 && args[7].starts_with("--label=")))
+                && args[3] == "--from"
+                && args[5] == "--to"
+        }
+        ("sequence", "create") => {
+            args.len() == 7 && args[3] == "--title" && args[5] == "--participant"
+        }
+        ("sequence", "participant-add" | "participant-remove" | "event-remove")
+        | ("timeline", "event-remove") => args.len() == 4,
+        ("sequence", "event-add" | "event-set") => {
+            args.len() == 10
+                && args[3] == "--id"
+                && args[5] == "--from"
+                && args[7] == "--to"
+                && args[9].starts_with("--message=")
+        }
+        ("timeline", "event-add" | "event-set") => {
+            args.len() == 8
+                && args[3] == "--id"
+                && args[5] == "--date"
+                && args[7].starts_with("--label=")
+        }
+        ("quadrant", "create") => {
+            args.len() == 9
+                && args[3] == "--title"
+                && args[5] == "--x-label"
+                && args[7] == "--y-label"
+        }
+        ("quadrant", "add" | "set") => {
+            args.len() == 11
+                && args[3] == "--id"
+                && args[5] == "--label"
+                && args[7] == "--x"
+                && args[9] == "--y"
+        }
+        ("quadrant", "remove") => args.len() == 4,
+        ("checklist" | "timeline", "create") => args.len() == 5 && args[3] == "--title",
+        ("checklist", "add" | "set") => {
+            args.len() == 7 && args[3] == "--item-id" && args[5] == "--label"
+        }
+        ("checklist", "remove") => args.len() == 4,
+        ("checklist", "check") => {
+            args.len() == 5 && matches!(args[4].as_str(), "checked" | "unchecked")
+        }
+        ("table", "create") => {
+            args.len() == 9
+                && args[3] == "--title"
+                && args[5] == "--column-id"
+                && args[7] == "--column-label"
+        }
+        ("table", "column-add" | "column-set") => {
+            args.len() == 7 && args[3] == "--id" && args[5] == "--label"
+        }
+        ("table", "column-remove" | "row-remove") => args.len() == 4,
+        ("table", "row-add" | "row-set") => {
+            args.len() >= 9
+                && args[3] == "--id"
+                && args[5] == "--label"
+                && (args.len() - 7).is_multiple_of(2)
+                && args[7..]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .all(|pair| pair[0] == "--cell")
+        }
+        _ => false,
+    };
+    is_write.then_some(id)
 }
 
 pub(crate) fn home() -> Result<std::path::PathBuf, (i32, String)> {

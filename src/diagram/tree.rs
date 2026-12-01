@@ -520,6 +520,27 @@ pub(crate) fn path(id: &str) -> Result<PathBuf, (i32, String)> {
     }
     Ok(dir.join(format!("{id}.json")))
 }
+
+pub(crate) struct WriteLock(PathBuf);
+
+impl Drop for WriteLock {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+pub(crate) fn acquire_write_lock(id: &str) -> Result<WriteLock, (i32, String)> {
+    validate_id(id)?;
+    let diagram_path = path(id)?;
+    let lock_path = diagram_path.with_file_name(format!(".{id}.write.lock"));
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&lock_path)
+        .map_err(|e| (1, format!("diagram write lock unavailable: {e}")))?;
+    Ok(WriteLock(lock_path))
+}
+
 fn read(id: &str) -> Result<Document, (i32, String)> {
     let p = path(id)?;
     let m = fs::symlink_metadata(&p).map_err(|e| (1, format!("read diagram: {e}")))?;

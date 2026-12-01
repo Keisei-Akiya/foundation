@@ -40,6 +40,24 @@
         {"value": "tree", "description": "親子関係や理由を階層で表すロジックツリー"},
         {"value": "none", "description": "tree では意味を保てない、または情報不足"}
       ]
+    },
+    "contrast": {
+      "name": "diagram_type",
+      "type": "choice",
+      "instructions": "contrast 分類では複数の対象を二つの軸で比較する必要がある場合に quadrant を選ぶ。合わなければ none を選ぶ。",
+      "choices": [
+        {"value": "quadrant", "description": "二つの軸で対象を配置する四象限図"},
+        {"value": "none", "description": "四象限で比較する根拠や軸がない"}
+      ]
+    },
+    "choice": {
+      "name": "diagram_type",
+      "type": "choice",
+      "instructions": "choice 分類では確認項目やチェック状況を管理する場合に checklist を選ぶ。合わなければ none を選ぶ。",
+      "choices": [
+        {"value": "checklist", "description": "確認項目と未回答・checked・uncheckedを管理するチェックリスト"},
+        {"value": "none", "description": "確認項目の列挙やチェックが目的でない"}
+      ]
     }
   }
 }

@@ -61,14 +61,16 @@ class DiagramTypeSelectionTests(unittest.TestCase):
         self.assertEqual(spec["input"]["category"], "flow")
         self.assertEqual({choice["value"] for choice in choices}, {"sequence", "flow", "none"})
 
-    def test_unconfigured_category_returns_none_without_spec(self):
+    def test_type_spec_for_contrast_contains_quadrant(self):
         with tempfile.TemporaryDirectory() as directory:
             request = Path(directory) / "request.txt"
             request.write_text("対比", encoding="utf-8")
             result = self.run_spec("type", "contrast", request)
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "none\n")
+        spec = json.loads(result.stdout)
+        self.assertEqual(spec["questions"][0]["choices"], QUESTIONS["type"]["contrast"]["choices"])
+        self.assertEqual(spec["input"]["category"], "contrast")
 
     def test_resolve_accepts_valid_choice_results(self):
         with tempfile.TemporaryDirectory() as directory:
