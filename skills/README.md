@@ -18,6 +18,7 @@
 
 ## レビューと入口の補助
 
+- `instruction-enforcement-review/`: `SKILL.md` や `AGENTS.md` の指示から、既存手段との重複と決定的に検査できる候補を見つけ、制御案と限界をまとめる。
 - `decision-review/`: 文書・テスト・言語共通の関数型設計について、`foundation decide` で判断材料を得る質問セット、spec 生成、過去の計測結果。
 - `intake-hint/`: `foundation intake-hint` の使い方と、人間へ戻す扱い、計測結果。
 
