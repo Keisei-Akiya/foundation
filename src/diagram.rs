@@ -100,7 +100,11 @@ fn write_id(args: &[String]) -> Option<&str> {
                 && args[3] == "--id"
                 && args[5] == "--label"
                 && (args.len() - 7).is_multiple_of(2)
-                && args[7..].chunks_exact(2).all(|pair| pair[0] == "--cell")
+                && args[7..]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .all(|pair| pair[0] == "--cell")
         }
         _ => false,
     };
