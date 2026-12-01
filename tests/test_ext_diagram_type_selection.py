@@ -48,14 +48,16 @@ class DiagramTypeSelectionTests(unittest.TestCase):
         self.assertEqual(spec["questions"][0]["choices"], QUESTIONS["type"]["hierarchy"]["choices"])
         self.assertEqual(spec["input"]["category"], "hierarchy")
 
-    def test_type_without_implemented_types_returns_none_without_spec(self):
+    def test_type_spec_for_flow_contains_configured_choices(self):
         with tempfile.TemporaryDirectory() as directory:
             request = Path(directory) / "request.txt"
             request.write_text("手順", encoding="utf-8")
             result = self.run_spec("type", "flow", request)
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "none\n")
+        spec = json.loads(result.stdout)
+        self.assertEqual(spec["questions"][0]["choices"], QUESTIONS["type"]["flow"]["choices"])
+        self.assertEqual(spec["input"]["category"], "flow")
 
     def test_resolve_accepts_valid_choice_results(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -99,6 +101,17 @@ class DiagramTypeSelectionTests(unittest.TestCase):
 
         self.assertEqual((invalid_result.returncode, invalid_result.stdout), (0, "none\n"))
         self.assertEqual((failed_result.returncode, failed_result.stdout), (0, "none\n"))
+
+    def test_resolve_unknown_diagram_type_falls_back_to_none(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result_file = self.write_json(
+                directory,
+                "unknown-type.json",
+                {"answers": {"diagram_type": {"type": "choice", "choice": "future-diagram"}}},
+            )
+            result = self.run_spec("resolve", "type", result_file)
+
+        self.assertEqual((result.returncode, result.stdout), (0, "none\n"))
 
     def test_resolve_rejects_malformed_response(self):
         with tempfile.TemporaryDirectory() as directory:

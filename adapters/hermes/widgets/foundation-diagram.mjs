@@ -57,6 +57,57 @@ export default function register(sdk) {
     return nodes
   }
 
+  function hasControlCharacters(value) {
+    return /[\u0000-\u001f\u007f-\u009f]/u.test(value)
+  }
+
+  function displayWidth(value) {
+    return [...value].reduce((width, character) => {
+      const point = character.codePointAt(0)
+      if (point === 0 || point < 32 || (point >= 0x7f && point < 0xa0) || /\p{Mark}/u.test(character)) return width
+      return width + ((point >= 0x1100 && (
+        point <= 0x115f || point === 0x2329 || point === 0x232a ||
+        (point >= 0x2e80 && point <= 0xa4cf) || (point >= 0xac00 && point <= 0xd7a3) ||
+        (point >= 0xf900 && point <= 0xfaff) || (point >= 0xfe10 && point <= 0xfe6f) ||
+        (point >= 0xff00 && point <= 0xff60) || (point >= 0xffe0 && point <= 0xffe6) ||
+        (point >= 0x1f300 && point <= 0x1faff) || (point >= 0x20000 && point <= 0x3fffd)
+      )) ? 2 : 1)
+    }, 0)
+  }
+
+  function wrapText(value, prefix, maxWidth = 80) {
+    const segments = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(value)].map(entry => entry.segment)
+    const prefixWidth = displayWidth(prefix)
+    const lines = []
+    let line = prefix
+    let width = prefixWidth
+    for (const segment of segments) {
+      const segmentWidth = displayWidth(segment)
+      if (width + segmentWidth > maxWidth && width > prefixWidth) {
+        lines.push(line)
+        line = ' '.repeat(prefixWidth)
+        width = prefixWidth
+      }
+      line += segment
+      width += segmentWidth
+    }
+    lines.push(line)
+    return lines
+  }
+
+  function validFlow(flow) {
+    if (flow.version !== 1 || flow.type !== 'flow' || typeof flow.title !== 'string' || !flow.title.trim() || flow.title.length > 4096 || hasControlCharacters(flow.title) || !flow.body || !Array.isArray(flow.body.nodes) || flow.body.nodes.length === 0 || flow.body.nodes.length > 1000 || !Array.isArray(flow.body.edges) || flow.body.edges.length > 4000) throw new Error('invalid flow document')
+    const ids = new Set()
+    for (const node of flow.body.nodes) {
+      if (!node || typeof node.id !== 'string' || node.id.length === 0 || node.id.length > 128 || hasControlCharacters(node.id) || typeof node.label !== 'string' || !node.label.trim() || node.label.length > 4096 || hasControlCharacters(node.label) || ids.has(node.id)) throw new Error('invalid flow node')
+      ids.add(node.id)
+    }
+    for (const edge of flow.body.edges) {
+      if (!edge || !ids.has(edge.from) || !ids.has(edge.to) || edge.from === edge.to || (edge.label !== null && edge.label !== undefined && (typeof edge.label !== 'string' || edge.label.length > 4096 || hasControlCharacters(edge.label)))) throw new Error('invalid flow edge')
+    }
+    return { nodes: flow.body.nodes, edges: flow.body.edges }
+  }
+
   function parseReview(bytes, ids) {
     if (bytes === null) return { marks: {}, snapshot: null }
     const review = JSON.parse(bytes.toString('utf8'))
@@ -83,9 +134,11 @@ export default function register(sdk) {
       const files = storage(id)
       const treeBytes = regularFile(files.tree)
       const tree = JSON.parse(treeBytes.toString('utf8'))
-      const nodes = validTree(tree)
+      const diagram = tree.type === 'flow' ? validFlow(tree) : { nodes: validTree(tree), edges: [] }
+      const { nodes, edges } = diagram
+      if (tree.type === 'flow') return { id, home: files.home, type: 'flow', nodes, edges, treeSnapshot: treeBytes.toString('base64'), marks: {}, selected: 0, collapsed: [], dirty: false, error: '' }
       const parsedReview = parseReview(regularFile(files.review, true), new Set(nodes.map(node => node.id)))
-      return { id, home: files.home, nodes, treeSnapshot: treeBytes.toString('base64'), marks: parsedReview.marks, reviewSnapshot: parsedReview.snapshot, selected: 0, collapsed: [], dirty: false, error: '' }
+      return { id, home: files.home, type: 'tree', nodes, edges, treeSnapshot: treeBytes.toString('base64'), marks: parsedReview.marks, reviewSnapshot: parsedReview.snapshot, selected: 0, collapsed: [], dirty: false, error: '' }
     } catch (error) {
       return { id, nodes: [], marks: {}, selected: 0, collapsed: [], dirty: false, error: String(error) }
     }
@@ -137,7 +190,7 @@ export default function register(sdk) {
 
   defineWidgetApp({
     id: 'foundation-diagram',
-    help: 'ロジックツリーを確認して印を付ける (arg: ID)',
+    help: '図を確認する (arg: ID)',
     mode: 'modal',
     usage: 'usage: /foundation-diagram <ID>',
     init: load,
@@ -164,8 +217,8 @@ export default function register(sdk) {
         const parentIndex = rows.findIndex(row => row.id === selected.parent)
         return parentIndex >= 0 ? { ...state, selected: parentIndex } : state
       }
-      if (ch === 's') return save(state)
-      if (selected && ['a', 'o', 'h'].includes(ch)) {
+      if (ch === 's' && state.type !== 'flow') return save(state)
+      if (state.type !== 'flow' && selected && ['a', 'o', 'h'].includes(ch)) {
         const value = { a: 'agree', o: 'object', h: 'hold' }[ch]
         const marks = { ...state.marks }
         if (marks[selected.id] === value) delete marks[selected.id]
@@ -176,10 +229,26 @@ export default function register(sdk) {
     },
     render({ state, t }) {
       const rows = visibleNodes(state)
-      const content = [h(Text, { key: 'title', bold: true, color: t.color.label }, `ロジックツリー: ${state.id || '(IDなし)'}`)]
+      const title = `${state.type === 'flow' ? 'フロー図' : 'ロジックツリー'}: ${state.id || '(IDなし)'}`
+      const content = state.type === 'flow'
+        ? wrapText(title, '').map((line, index) => h(Text, { key: `title-${index}`, bold: true, color: t.color.label }, line))
+        : [h(Text, { key: 'title', bold: true, color: t.color.label }, title)]
       if (state.error && !state.nodes.length) content.push(h(Text, { key: 'load-error', color: t.color.error }, `読み込めない: ${state.error}`))
       else {
         for (const [index, row] of rows.entries()) {
+          if (state.type === 'flow') {
+            for (const [lineIndex, line] of wrapText(`${index === state.selected ? '›' : ' '} ${row.label}  (${row.id})`, '').entries()) {
+              content.push(h(Text, { key: `${row.id}-${lineIndex}`, color: index === state.selected ? t.color.primary : t.color.text }, line))
+            }
+            const outgoing = state.edges.filter(edge => edge.from === row.id)
+            for (const edge of outgoing) {
+              const target = state.nodes.find(node => node.id === edge.to)
+              for (const [lineIndex, line] of wrapText(`    └─ ${edge.label ? `${edge.label} → ` : '→ '}${target.label}  (${target.id})`, '').entries()) {
+                content.push(h(Text, { key: `${edge.from}-${edge.to}-${lineIndex}`, color: t.color.muted }, line))
+              }
+            }
+            continue
+          }
           const mark = state.marks[row.id]
           const marker = mark === 'agree' ? '✓' : mark === 'object' ? '×' : mark === 'hold' ? '…' : ' '
           const branch = row.hasChildren ? (state.collapsed.includes(row.id) ? '▸' : '▾') : ' '
@@ -187,7 +256,7 @@ export default function register(sdk) {
           content.push(h(Text, { key: row.id, color: index === state.selected ? t.color.primary : t.color.text }, line))
         }
         if (state.error) content.push(h(Text, { key: 'error', color: t.color.error }, state.error))
-        content.push(h(Text, { key: 'help', color: t.color.muted }, '↑↓ 移動  ←→/Enter 開閉  a agree  o object  h hold  s 保存  q/Esc 閉じる'))
+        content.push(h(Text, { key: 'help', color: t.color.muted }, state.type === 'flow' ? '↑↓ 移動  q/Esc 閉じる' : '↑↓ 移動  ←→/Enter 開閉  a agree  o object  h hold  s 保存  q/Esc 閉じる'))
       }
       return h(sdk.Overlay, null, h(Dialog, { width: 88 }, ...content))
     }

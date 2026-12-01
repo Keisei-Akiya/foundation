@@ -21,6 +21,15 @@
         {"value": "tree", "description": "親子関係や理由を階層で表すロジックツリー"},
         {"value": "none", "description": "tree では意味を保てない、または情報不足"}
       ]
+    },
+    "flow": {
+      "name": "diagram_type",
+      "type": "choice",
+      "instructions": "flow 分類の依頼を、有向の手順・状態遷移図として表せるか判断する。手順、順序、分岐が明確なら flow を選び、因果の階層、時系列、比較、確認項目が主目的なら none を選ぶ。",
+      "choices": [
+        {"value": "flow", "description": "手順、状態遷移、分岐を表す有向フロー"},
+        {"value": "none", "description": "flow では意味を保てない、または情報不足"}
+      ]
     }
   }
 }
