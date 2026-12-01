@@ -107,3 +107,30 @@ fn corrupt_state_is_distinct_from_unanswered_and_bad_items_are_rejected() {
     assert_eq!(code, 4);
     assert!(err.contains("corrupt"));
 }
+
+#[test]
+fn checklist_cli_refuses_writes_while_widget_owns_the_shared_lock() {
+    let home = common::home("logic-checklist", "write-lock");
+    let h = home.to_str().unwrap();
+    let env = [("HERMES_HOME", h)];
+    common::run(
+        "diagram",
+        &["checklist", "create", "locked", "--title", "確認"],
+        "",
+        &env,
+        &home,
+    );
+    let dir = home.join("plugin-data/foundation/diagrams");
+    fs::write(dir.join(".locked.write.lock"), "widget owns lock").unwrap();
+    let (code, _, err) = common::run(
+        "diagram",
+        &["checklist", "check", "locked", "item", "checked"],
+        "",
+        &env,
+        &home,
+    );
+    assert_eq!(code, 1);
+    assert!(err.contains("write lock"));
+    assert!(!dir.join("locked.checklist.json").exists());
+    assert!(dir.join(".locked.write.lock").exists());
+}

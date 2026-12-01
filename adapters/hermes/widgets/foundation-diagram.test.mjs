@@ -210,6 +210,21 @@ test('corrupt checklist states and external edits are never overwritten', () => 
   assert.deepEqual(fs.readFileSync(statePath), external)
 })
 
+test('checklist save refuses while a cooperating CLI writer owns the shared lock', () => {
+  const id = 'checklist-lock'
+  const docPath = path.join(diagrams, `${id}.json`)
+  const statePath = path.join(diagrams, `${id}.checklist.json`)
+  const lockPath = path.join(diagrams, `.${id}.write.lock`)
+  fs.writeFileSync(docPath, JSON.stringify({ version: 1, type: 'checklist', title: '確認', body: { items: [{ id: 'a', label: '項目' }] } }))
+  let state = app.init(id)
+  state = reduce(state, ' ', { return: true })
+  fs.writeFileSync(lockPath, 'held by cooperating writer')
+  const result = reduce(state, 's')
+  assert.match(result.error, /write lock/)
+  assert.equal(fs.existsSync(statePath), false)
+  fs.unlinkSync(lockPath)
+})
+
 test('quadrant widget renders axes, Japanese labels, coordinates, and rejects edits', () => {
   const id = 'quadrant-widget'
   fs.writeFileSync(path.join(diagrams, `${id}.json`), JSON.stringify({ version: 1, type: 'quadrant', title: '優先度', body: { x_label: '効果', y_label: '緊急度', points: [{ id: 'a', label: '対応', x: 4, y: -2 }] } }))
@@ -219,6 +234,36 @@ test('quadrant widget renders axes, Japanese labels, coordinates, and rejects ed
   assert.match(rendered, /横: 効果  縦: 緊急度/)
   assert.match(rendered, /\(4, -2\) 対応/)
   assert.equal(reduce(state, ' '), state)
+})
+
+test('checklist and quadrant text is clipped by display cells at grapheme boundaries', () => {
+  const long = '界e\u0301'.repeat(1000)
+  const colors = { label: '', error: 'error', primary: 'primary', text: '', muted: '' }
+  const renderedStrings = state => {
+    const texts = []
+    const visit = value => {
+      if (!value || typeof value !== 'object') return
+      if (value.type === 'Text') texts.push(value.children.join(''))
+      value.children?.forEach(visit)
+    }
+    visit(app.render({ state, t: { color: colors } }))
+    return texts
+  }
+  const width = text => [...text].reduce((cells, character) => cells + (/\p{Mark}/u.test(character) ? 0 : /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe10-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{1f300}-\u{1faff}]/u.test(character) ? 2 : 1), 0)
+
+  const checklistId = 'long-checklist'
+  fs.writeFileSync(path.join(diagrams, `${checklistId}.json`), JSON.stringify({ version: 1, type: 'checklist', title: long, body: { items: [{ id: 'item', label: long }] } }))
+  const checklistLines = renderedStrings(app.init(checklistId))
+  assert.ok(checklistLines.some(line => line.endsWith('…')))
+  assert.ok(checklistLines.every(line => width(line) <= 86))
+  assert.ok(checklistLines.some(line => line.includes('界e\u0301')))
+
+  const quadrantId = 'long-quadrant'
+  fs.writeFileSync(path.join(diagrams, `${quadrantId}.json`), JSON.stringify({ version: 1, type: 'quadrant', title: long, body: { x_label: long, y_label: long, points: [{ id: 'point', label: long, x: 1, y: 1 }] } }))
+  const quadrantLines = renderedStrings(app.init(quadrantId))
+  assert.ok(quadrantLines.some(line => line.endsWith('…')))
+  assert.ok(quadrantLines.every(line => width(line) <= 86))
+  assert.ok(quadrantLines.some(line => line.includes('界e\u0301')))
 })
 
 test('normal save and reload persists marks', () => {

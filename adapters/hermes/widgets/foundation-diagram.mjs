@@ -65,6 +65,28 @@ export default function register(sdk) {
     if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(value)) throw new Error(`invalid ${name}`)
   }
 
+  function displayWidth(text) {
+    return [...text].reduce((width, character) => {
+      const point = character.codePointAt(0)
+      if (/\p{Mark}/u.test(character) || point === 0x200d || point === 0xfe0f) return width
+      return width + (/^[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe10-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{1f300}-\u{1faff}]$/u.test(character) ? 2 : 1)
+    }, 0)
+  }
+
+  function clipDisplay(text, maxWidth) {
+    if (displayWidth(text) <= maxWidth) return text
+    const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+    let result = ''
+    let used = 0
+    for (const { segment } of segmenter.segment(text)) {
+      const width = displayWidth(segment)
+      if (used + width > maxWidth - 1) break
+      result += segment
+      used += width
+    }
+    return `${result}…`
+  }
+
   function validDocument(doc) {
     if (!doc || doc.version !== 1 || typeof doc.type !== 'string' || !doc.body) throw new Error('invalid diagram document')
     validText(doc.title, 'title')
@@ -176,8 +198,14 @@ export default function register(sdk) {
 
   function save(state) {
     let temp
+    let lockPath
+    let lockAcquired = false
     try {
       const files = storage(state.id)
+      lockPath = path.join(path.dirname(files.tree), `.${state.id}.write.lock`)
+      const lockFd = fs.openSync(lockPath, 'wx', 0o600)
+      fs.closeSync(lockFd)
+      lockAcquired = true
       if (state.type === 'checklist') {
         assertDocumentUnchanged(files.tree, state.documentSnapshot, 'checklist')
         const current = regularFile(files.checklist, true)
@@ -210,7 +238,11 @@ export default function register(sdk) {
       if (temp) {
         try { fs.unlinkSync(temp) } catch {}
       }
-      return { ...state, error: `保存できない: ${String(error)}` }
+      return { ...state, error: error.code === 'EEXIST' ? '保存できない: diagram write lock is held' : `保存できない: ${String(error)}` }
+    } finally {
+      if (lockAcquired) {
+        try { fs.unlinkSync(lockPath) } catch {}
+      }
     }
   }
 
@@ -264,18 +296,20 @@ export default function register(sdk) {
     },
     render({ state, t }) {
       if (state.type === 'checklist' || state.type === 'quadrant') {
-        const lines = [h(Text, { key: 'title', bold: true, color: t.color.label }, `${state.type === 'checklist' ? 'チェックリスト' : '四象限'}: ${state.title || state.id || '(IDなし)'}`)]
-        if (state.error && !state.items.length && !state.points.length) lines.push(h(Text, { key: 'load-error', color: t.color.error }, `読み込めない: ${state.error}`))
+        const lines = [h(Text, { key: 'title', bold: true, color: t.color.label }, clipDisplay(`${state.type === 'checklist' ? 'チェックリスト' : '四象限'}: ${state.title || state.id || '(IDなし)'}`, 86))]
+        if (state.error && !state.items.length && !state.points.length) lines.push(h(Text, { key: 'load-error', color: t.color.error }, clipDisplay(`読み込めない: ${state.error}`, 86)))
         else if (state.type === 'checklist') {
           for (const [index, item] of state.items.entries()) {
             const checked = Object.hasOwn(state.checks, item.id) ? state.checks[item.id] : null
             const marker = checked === true ? '✓' : checked === false ? '✗' : '?'
-            lines.push(h(Text, { key: item.id, color: index === state.selected ? t.color.primary : t.color.text }, `${index === state.selected ? '›' : ' '} [${marker}] ${item.label}  (${item.id})`))
+            const prefix = `${index === state.selected ? '›' : ' '} [${marker}] `
+            const suffix = `  (${item.id})`
+            lines.push(h(Text, { key: item.id, color: index === state.selected ? t.color.primary : t.color.text }, `${prefix}${clipDisplay(item.label, Math.max(1, 86 - displayWidth(prefix) - displayWidth(suffix)))}${suffix}`))
           }
-          if (state.error) lines.push(h(Text, { key: 'error', color: t.color.error }, state.error))
+          if (state.error) lines.push(h(Text, { key: 'error', color: t.color.error }, clipDisplay(state.error, 86)))
           lines.push(h(Text, { key: 'help', color: t.color.muted }, '↑↓ 移動  Space/Enter チェック切替  s 保存  q/Esc 閉じる'))
         } else {
-          lines.push(h(Text, { key: 'axes', color: t.color.muted }, `横: ${state.xLabel}  縦: ${state.yLabel}`))
+          lines.push(h(Text, { key: 'axes', color: t.color.muted }, clipDisplay(`横: ${state.xLabel}  縦: ${state.yLabel}`, 86)))
           for (const [key, label, predicate] of [
             ['upper-left', '左上 (x<0, y≥0)', point => point.x < 0 && point.y >= 0],
             ['upper-right', '右上 (x≥0, y≥0)', point => point.x >= 0 && point.y >= 0],
@@ -284,7 +318,11 @@ export default function register(sdk) {
           ]) {
             const points = state.points.filter(predicate)
             lines.push(h(Text, { key, bold: true, color: t.color.label }, label))
-            for (const point of points) lines.push(h(Text, { key: point.id, color: t.color.text }, `(${point.x}, ${point.y}) ${point.label}  (${point.id})`))
+            for (const point of points) {
+              const prefix = `(${point.x}, ${point.y}) `
+              const suffix = `  (${point.id})`
+              lines.push(h(Text, { key: point.id, color: t.color.text }, `${prefix}${clipDisplay(point.label, Math.max(1, 86 - displayWidth(prefix) - displayWidth(suffix)))}${suffix}`))
+            }
             if (!points.length) lines.push(h(Text, { key: `${key}-empty`, color: t.color.muted }, '（項目なし）'))
           }
           lines.push(h(Text, { key: 'help', color: t.color.muted }, '表示専用  q/Esc 閉じる'))

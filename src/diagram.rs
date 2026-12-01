@@ -6,6 +6,16 @@ mod table;
 mod tree;
 
 pub fn run(args: &[String]) -> i32 {
+    let _lock = match args.get(2).and_then(|id| tree::acquire_write_lock(id).ok()) {
+        Some(lock) => Some(lock),
+        None if args.get(2).is_some() => {
+            eprintln!(
+                "diagram write lock is held or unavailable; retry after the active writer finishes"
+            );
+            return 1;
+        }
+        None => None,
+    };
     let result = match args.first().map(String::as_str) {
         Some("checklist") => checklist::run(args),
         Some("quadrant") => quadrant::run(args),
