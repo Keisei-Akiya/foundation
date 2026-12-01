@@ -48,11 +48,24 @@ class DiagramTypeSelectionTests(unittest.TestCase):
         self.assertEqual(spec["questions"][0]["choices"], QUESTIONS["type"]["hierarchy"]["choices"])
         self.assertEqual(spec["input"]["category"], "hierarchy")
 
-    def test_type_without_implemented_types_returns_none_without_spec(self):
+    def test_type_spec_for_flow_contains_sequence(self):
         with tempfile.TemporaryDirectory() as directory:
             request = Path(directory) / "request.txt"
-            request.write_text("手順", encoding="utf-8")
+            request.write_text("登場者間の順序付きメッセージ", encoding="utf-8")
             result = self.run_spec("type", "flow", request)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        spec = json.loads(result.stdout)
+        choices = spec["questions"][0]["choices"]
+        self.assertEqual(choices, QUESTIONS["type"]["flow"]["choices"])
+        self.assertEqual(spec["input"]["category"], "flow")
+        self.assertIn("sequence", [choice["value"] for choice in choices])
+
+    def test_unimplemented_category_returns_none_without_spec(self):
+        with tempfile.TemporaryDirectory() as directory:
+            request = Path(directory) / "request.txt"
+            request.write_text("対比", encoding="utf-8")
+            result = self.run_spec("type", "contrast", request)
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "none\n")
