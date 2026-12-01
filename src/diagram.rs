@@ -6,13 +6,23 @@ mod table;
 mod tree;
 
 pub fn run(args: &[String]) -> i32 {
-    let _lock = match args.get(2).and_then(|id| tree::acquire_write_lock(id).ok()) {
-        Some(lock) => Some(lock),
-        None if args.get(2).is_some() => {
-            eprintln!(
-                "diagram write lock is held or unavailable; retry after the active writer finishes"
-            );
-            return 1;
+    let _lock = match write_id(args) {
+        Some(id) => {
+            if let Err((code, message)) = tree::validate_id(id) {
+                eprintln!("{message}");
+                return code;
+            }
+            if let Err((code, message)) = tree::path(id) {
+                eprintln!("{message}");
+                return code;
+            }
+            match tree::acquire_write_lock(id) {
+                Ok(lock) => Some(lock),
+                Err((code, message)) => {
+                    eprintln!("{message}");
+                    return code;
+                }
+            }
         }
         None => None,
     };
@@ -36,6 +46,65 @@ pub fn run(args: &[String]) -> i32 {
             code
         }
     }
+}
+
+fn write_id(args: &[String]) -> Option<&str> {
+    let kind = args.first()?.as_str();
+    let operation = args.get(1)?.as_str();
+    let id = args.get(2)?.as_str();
+    let is_write = match (kind, operation) {
+        ("tree", "create") => {
+            args.len() == 9
+                && args[3] == "--title"
+                && args[5] == "--root-id"
+                && args[7] == "--root-label"
+        }
+        ("tree", "add" | "set") => {
+            args.len() == 9 && args[3] == "--id" && args[5] == "--parent" && args[7] == "--label"
+        }
+        ("tree", "remove") => args.len() == 4,
+        ("quadrant", "create") => {
+            args.len() == 9
+                && args[3] == "--title"
+                && args[5] == "--x-label"
+                && args[7] == "--y-label"
+        }
+        ("quadrant", "add" | "set") => {
+            args.len() == 11
+                && args[3] == "--id"
+                && args[5] == "--label"
+                && args[7] == "--x"
+                && args[9] == "--y"
+        }
+        ("quadrant", "remove") => args.len() == 4,
+        ("checklist", "create") => args.len() == 5 && args[3] == "--title",
+        ("checklist", "add" | "set") => {
+            args.len() == 7 && args[3] == "--item-id" && args[5] == "--label"
+        }
+        ("checklist", "remove") => args.len() == 4,
+        ("checklist", "check") => {
+            args.len() == 5 && matches!(args[4].as_str(), "checked" | "unchecked")
+        }
+        ("table", "create") => {
+            args.len() == 9
+                && args[3] == "--title"
+                && args[5] == "--column-id"
+                && args[7] == "--column-label"
+        }
+        ("table", "column-add" | "column-set") => {
+            args.len() == 7 && args[3] == "--id" && args[5] == "--label"
+        }
+        ("table", "column-remove" | "row-remove") => args.len() == 4,
+        ("table", "row-add" | "row-set") => {
+            args.len() >= 9
+                && args[3] == "--id"
+                && args[5] == "--label"
+                && (args.len() - 7).is_multiple_of(2)
+                && args[7..].chunks_exact(2).all(|pair| pair[0] == "--cell")
+        }
+        _ => false,
+    };
+    is_write.then_some(id)
 }
 
 pub(crate) fn home() -> Result<std::path::PathBuf, (i32, String)> {
