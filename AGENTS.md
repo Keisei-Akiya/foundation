@@ -11,6 +11,12 @@ Hermesのネイティブプラグイン定義は `adapters/hermes/plugin/`（`pl
 プラグインは `register(ctx)` でフックを登録し、各コールバックが `foundation` バイナリをsubprocessで呼ぶ。
 プラグインを無効にする場合は `hermes plugins disable foundation` を実行する。
 
+# 判断機能の利用
+
+判断機能を使う場合は `foundation decide` を共通の入口とする。
+provider とモデルは `foundation decide` の設定と既定に従い、ユーザーの指定なく個別に選択しない。
+特定の provider 固有の実装や設定を追加するときは、事前にユーザーへ確認する。
+
 # 文章ルール
 
 日本語の説明文は常体で書く。
