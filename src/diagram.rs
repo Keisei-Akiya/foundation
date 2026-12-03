@@ -2,6 +2,9 @@ use std::env;
 
 mod checklist;
 mod flow;
+mod form;
+mod management;
+mod numeric;
 mod quadrant;
 mod sequence;
 mod table;
@@ -30,8 +33,12 @@ pub fn run(args: &[String]) -> i32 {
         None => None,
     };
     let result = match args.first().map(String::as_str) {
+        None => management::run(&[]),
+        Some("manage") => management::run(args.get(1..).unwrap_or_default()),
         Some("checklist") => checklist::run(args),
         Some("flow") => flow::run(args),
+        Some("form") => form::run(args),
+        Some("numeric") => numeric::run(args),
         Some("quadrant") => quadrant::run(args),
         Some("sequence") => sequence::run(args),
         Some("table") => table::run(args),
@@ -59,6 +66,7 @@ fn write_id(args: &[String]) -> Option<&str> {
     let operation = args.get(1)?.as_str();
     let id = args.get(2)?.as_str();
     let is_write = match (kind, operation) {
+        ("form", "create" | "add" | "answer") => true,
         ("tree", "create") => {
             args.len() == 9
                 && args[3] == "--title"
@@ -103,6 +111,22 @@ fn write_id(args: &[String]) -> Option<&str> {
                 && args[5] == "--date"
                 && args[7].starts_with("--label=")
         }
+        ("numeric", "create") => {
+            args.len() == 13
+                && args[3] == "--kind"
+                && args[5] == "--title"
+                && args[7] == "--min"
+                && args[9] == "--max"
+                && args[11] == "--unit"
+        }
+        ("numeric", "add") => {
+            args.len() == 9
+                && args[3] == "--point-id"
+                && args[5] == "--label"
+                && args[7] == "--value"
+        }
+        ("numeric", "set") => args.len() >= 7 && args[3] == "--point-id",
+        ("numeric", "remove") => args.len() == 4,
         ("quadrant", "create") => {
             args.len() == 9
                 && args[3] == "--title"
