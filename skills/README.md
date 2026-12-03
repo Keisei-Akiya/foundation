@@ -3,6 +3,10 @@
 スキルに関するファイルを配置する。
 これは `foundation` プラグインの構成要素であり、独立した製品ではない。
 
+## スキル管理
+
+- `install-third-party-skill/`: 他者スキルをインストールしてロックする。
+
 ## 判断モデル
 
 - `decision-model-knowledge/`: 判断モデル、Jev、質問と回答の型の概念。
