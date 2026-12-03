@@ -522,7 +522,12 @@ fn render(doc: &Document, width: usize) -> String {
             .collect::<Vec<_>>();
         format_row(&values, &widths, included)
     });
-    std::iter::once(doc.title.clone())
+    let title = if UnicodeWidthStr::width(doc.title.as_str()) > width {
+        format!("{}…", fit(&doc.title, width.saturating_sub(1)))
+    } else {
+        doc.title.clone()
+    };
+    std::iter::once(title)
         .chain(std::iter::once(format_row(&headers, &widths, included)))
         .chain(std::iter::once(separator))
         .chain(rows)

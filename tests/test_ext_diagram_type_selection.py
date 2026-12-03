@@ -71,6 +71,7 @@ class DiagramTypeSelectionTests(unittest.TestCase):
         spec = json.loads(result.stdout)
         self.assertEqual(spec["questions"][0]["choices"], QUESTIONS["type"]["contrast"]["choices"])
         self.assertEqual(spec["input"]["category"], "contrast")
+        self.assertEqual({choice["value"] for choice in QUESTIONS["type"]["contrast"]["choices"]}, {"table", "quadrant", "none"})
 
     def test_resolve_accepts_valid_choice_results(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -26,8 +26,11 @@
     "data": {
       "name": "diagram_type",
       "type": "choice",
-      "instructions": "data 分類の依頼を、実装済みの図型で表せるか判断する。日付順の出来事と経過なら timeline を選び、それ以外は none を選ぶ。",
+      "instructions": "data 分類の依頼を、実装済みの図型で表せるか判断する。数値の大小比較は bar、時系列の推移は trend、単一の値と範囲は gauge、日付順の出来事と経過は timeline を選び、いずれにも適合しないか情報不足なら none を選ぶ。",
       "choices": [
+        {"value": "bar", "description": "範囲内の数値を棒で比較する図"},
+        {"value": "trend", "description": "順序付き数値の推移を表す図"},
+        {"value": "gauge", "description": "範囲内の単一数値を示すゲージ"},
         {"value": "timeline", "description": "日付順の出来事と経過を表すタイムライン"},
         {"value": "none", "description": "timeline では意味を保てない、または情報不足"}
       ]
@@ -44,10 +47,11 @@
     "contrast": {
       "name": "diagram_type",
       "type": "choice",
-      "instructions": "contrast 分類では複数の対象を二つの軸で比較する必要がある場合に quadrant を選ぶ。合わなければ none を選ぶ。",
+      "instructions": "contrast 分類では、複数対象を二つの軸で配置する根拠がある場合は quadrant、複数対象を項目ごとに比較する場合は table を選ぶ。どちらも意味を保てない場合は none を選ぶ。",
       "choices": [
+        {"value": "table", "description": "複数対象を行と比較項目の列で対比する表・比較マトリクス"},
         {"value": "quadrant", "description": "二つの軸で対象を配置する四象限図"},
-        {"value": "none", "description": "四象限で比較する根拠や軸がない"}
+        {"value": "none", "description": "表や四象限で比較する根拠がない"}
       ]
     },
     "choice": {

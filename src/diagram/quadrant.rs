@@ -187,50 +187,154 @@ fn read(id: &str) -> ResultValue<Document> {
     Ok(doc)
 }
 fn render(doc: &Document, width: usize) -> String {
-    let mut lines = vec![doc.title.clone(), format!("  {} ↑", doc.body.y_label)];
-    let max_label = doc
-        .body
-        .points
-        .iter()
-        .map(|p| p.label.chars().count())
-        .max()
-        .unwrap_or(0)
-        .min(width.saturating_sub(12));
-    let mut grid = vec![vec![" ".to_owned(); 21]; 11];
-    for p in &doc.body.points {
-        let x = ((p.x + 100) / 10) as usize;
-        let y = ((100 - p.y) / 20) as usize;
-        grid[y][x] = p.label.chars().take(max_label.max(1)).collect();
+    use unicode_width::UnicodeWidthStr;
+
+    let x_label_width = UnicodeWidthStr::width(doc.body.x_label.as_str());
+    let reserved_x_label_width = x_label_width.min(width.saturating_sub(12));
+    let columns = ((width.saturating_sub(6 + reserved_x_label_width)) / 2).clamp(3, 21);
+    let rows = 11;
+    let x_axis = (columns - 1) / 2;
+    let y_axis = (rows - 1) / 2;
+    let mut grid = vec![vec![None; columns]; rows];
+    let mut locations = Vec::new();
+    for (index, point) in doc.body.points.iter().enumerate() {
+        let x = (((point.x + 100) as usize * (columns - 1) + 100) / 200).min(columns - 1);
+        let y = (((100 - point.y) as usize * (rows - 1) + 100) / 200).min(rows - 1);
+        locations.push((x, y));
+        grid[y][x] = Some(if grid[y][x].is_some() {
+            '*'
+        } else {
+            marker(index)
+        });
     }
-    for (i, row) in grid.iter().enumerate() {
+    let mut lines = vec![
+        clip_width(&doc.title, width),
+        format!(
+            "  {} ↑",
+            clip_width(&doc.body.y_label, width.saturating_sub(4))
+        ),
+    ];
+    for (y, row) in grid.iter().enumerate() {
         let cells = row
             .iter()
-            .map(|s| if s.is_empty() { " " } else { s.as_str() })
+            .enumerate()
+            .map(|(x, point)| {
+                point.unwrap_or_else(|| match (x == x_axis, y == y_axis) {
+                    (true, true) => '┼',
+                    (true, false) => '│',
+                    (false, true) => '─',
+                    (false, false) => ' ',
+                })
+            })
+            .map(|cell| cell.to_string())
             .collect::<Vec<_>>()
             .join(" ");
-        lines.push(format!("{:>3} │ {}", 100_i32 - (i as i32) * 20, cells));
+        lines.push(format!("{:>3} │ {}", 100_i32 - (y as i32) * 20, cells));
     }
+    let axis_prefix_width = 5 + (columns * 2 - 1) + 2;
     lines.push(format!(
-        "   └{}→ {}",
-        "─".repeat(41.min(width.saturating_sub(8))),
-        doc.body.x_label
+        "    └{}→ {}",
+        "─".repeat(columns * 2 - 1),
+        clip_width(&doc.body.x_label, width.saturating_sub(axis_prefix_width))
     ));
-    if doc
-        .body
-        .points
-        .iter()
-        .any(|p| p.label.chars().count() > max_label)
-    {
-        lines.push("注: ラベルを省略した。".into());
+
+    let max_label_width = width.saturating_sub(18);
+    let clipped =
+        doc.body.points.iter().any(|point| {
+            unicode_width::UnicodeWidthStr::width(point.label.as_str()) > max_label_width
+        });
+    if width < 26 {
+        lines.push("凡例: 記号".into());
+        lines.push("ラベル・座標".into());
+    } else {
+        lines.push("凡例: 記号 [ラベル] (x, y)".into());
     }
-    lines.push("凡例:".into());
-    lines.extend(
-        doc.body
-            .points
+    for (index, point) in doc.body.points.iter().enumerate() {
+        let symbol = if locations
             .iter()
-            .map(|p| format!("{} ({}, {})", p.label, p.x, p.y)),
-    );
+            .filter(|location| **location == locations[index])
+            .count()
+            > 1
+        {
+            '*'
+        } else {
+            marker(index)
+        };
+        if width < 18 {
+            let label = clip_width(&point.label, width.saturating_sub(4));
+            lines.push(format!("{} [{}]", symbol, label));
+            lines.push(format!(" ({},{})", point.x, point.y));
+        } else {
+            let label = clip_width(&point.label, max_label_width);
+            lines.push(format!("{} [{}] ({}, {})", symbol, label, point.x, point.y));
+        }
+    }
+    if clipped {
+        lines.push(clip_width("注: ラベルを表示幅に合わせて省略した。", width));
+    }
+    if doc.body.points.len() > 36 {
+        lines.push(clip_width(
+            "注: 37件目以降のプロット記号は * で表示した。",
+            width,
+        ));
+    }
+    if locations
+        .iter()
+        .enumerate()
+        .any(|(i, location)| locations[..i].contains(location))
+    {
+        lines.push(clip_width(
+            "注: 同じセルの点は * で示し、凡例に全点を記載した。",
+            width,
+        ));
+    }
     lines.join("\n")
+}
+
+fn marker(index: usize) -> char {
+    if index < 36 {
+        char::from_digit(index as u32, 36).unwrap_or('*')
+    } else {
+        '*'
+    }
+}
+
+fn clip_width(value: &str, width: usize) -> String {
+    use unicode_segmentation::UnicodeSegmentation;
+    use unicode_width::UnicodeWidthStr;
+
+    let mut result = String::new();
+    let mut used = 0;
+    for grapheme in UnicodeSegmentation::graphemes(value, true) {
+        let cells = UnicodeWidthStr::width(grapheme);
+        if used + cells > width {
+            return clip_to_width(value, width);
+        }
+        result.push_str(grapheme);
+        used += cells;
+    }
+    result
+}
+
+fn clip_to_width(value: &str, width: usize) -> String {
+    use unicode_segmentation::UnicodeSegmentation;
+    use unicode_width::UnicodeWidthStr;
+
+    if width == 0 {
+        return String::new();
+    }
+    let mut result = String::new();
+    let mut used = 0;
+    for grapheme in UnicodeSegmentation::graphemes(value, true) {
+        let cells = UnicodeWidthStr::width(grapheme);
+        if used + cells > width.saturating_sub(1) {
+            result.push('…');
+            return result;
+        }
+        result.push_str(grapheme);
+        used += cells;
+    }
+    result
 }
 fn usage() -> (i32, String) {
     (2, "usage: foundation diagram quadrant <create ID --title TITLE --x-label LABEL --y-label LABEL | add ID --id ID --label LABEL --x N --y N | set ID --id ID --label LABEL --x N --y N | remove ID POINT_ID | render ID [--width N]>".into())

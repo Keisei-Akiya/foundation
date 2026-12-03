@@ -6,24 +6,254 @@ import path from 'node:path'
 import register from './foundation-diagram.mjs'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'foundation-tree-review-'))
+const cliStub = path.join(root, 'foundation-stub')
+fs.writeFileSync(cliStub, '#!/bin/sh\nprintf "%s\\n" "$@" > "$FOUNDATION_TEST_ARGS"\nprintf "%s\\n" "$HERMES_HOME" > "$FOUNDATION_TEST_HOME"\nprintf "優先度\\r\\n  緊急度 ↑\\r\\n100 │ 0 ─ 1\\r\\n  0 │ ─ ┼ ─\\r\\n-100 │ 2 ─ 3\\r\\n    └────→ 効果\\r\\n凡例: 記号 [ラベル] (x, y)\\r\\n0 [北東] (40, 50)\\r\\n1 [北西] (-40, 50)\\r\\n2 [南西] (-40, -50)\\r\\n3 [南東] (40, -50)\\r\\n"\n', { mode: 0o755 })
+process.env.FOUNDATION_BIN = cliStub
+process.env.FOUNDATION_TEST_ARGS = path.join(root, 'cli-args')
+process.env.FOUNDATION_TEST_HOME = path.join(root, 'cli-home')
 process.env.HERMES_HOME = root
 const diagrams = path.join(root, 'plugin-data/foundation/diagrams')
 fs.mkdirSync(diagrams, { recursive: true })
 let app
+const chartCalls = []
 const element = (type, props, ...children) => ({ type, props, children })
 register({
   Text: 'Text',
   Dialog: 'Dialog',
   Overlay: 'Overlay',
   h: element,
+  gauge: (ratio, width) => { chartCalls.push(['gauge', ratio, width]); return 'G'.repeat(width) },
+  hbars: (values, width) => { chartCalls.push(['hbars', values, width]); return values.map(() => 'H'.repeat(width)) },
+  sparkline: (series, width) => {
+    chartCalls.push(['sparkline', series, width])
+    if (!series.length) return ' '.repeat(Math.max(0, width))
+    const view = series.slice(-Math.max(1, width))
+    const min = Math.min(...view)
+    const range = Math.max(...view) - min || 1
+    return view.map(value => '▁▂▃▄▅▆▇█'[Math.min(7, Math.floor(((value - min) / range) * 8))]).join('').padStart(width)
+  },
   defineWidgetApp: value => { app = value },
 })
 
 test.after(() => fs.rmSync(root, { recursive: true, force: true }))
 
+test('form widget handles tagged answers, committed Japanese text, and saves a separate result snapshot', () => {
+  const id = 'form-roundtrip'
+  writeDocument(id, { version: 1, type: 'form', title: '申請', body: { items: [
+    { kind: 'single-choice', id: 'choice', label: '色', options: [{ id: 'red', label: '赤' }, { id: 'blue', label: '青' }] },
+    { kind: 'multiple-choice', id: 'multi', label: '複数', options: [{ id: 'one', label: '一' }, { id: 'two', label: '二' }] },
+    { kind: 'yes-no', id: 'confirm', label: '確認' },
+    { kind: 'free-text', id: 'note', label: '自由記述' },
+  ] } })
+  let state = app.init(id)
+  assert.equal(state.type, 'form')
+  state = reduce(state, '2')
+  state = reduce(state, '', { downArrow: true })
+  state = reduce(state, '1')
+  state = reduce(state, '2')
+  state = reduce(state, '', { downArrow: true })
+  state = reduce(state, 'y')
+  state = reduce(state, '', { downArrow: true })
+  state = reduce(state, '日本語のコミット文字列')
+  state = reduce(state, '', { return: true })
+  assert.equal(state.answers.note.value, '日本語のコミット文字列')
+  state = reduce(state, 's', { ctrl: true })
+  assert.equal(state.error, '')
+  const result = JSON.parse(fs.readFileSync(path.join(diagrams, `${id}.result.json`), 'utf8'))
+  assert.equal(result.answers.choice.value, 'blue')
+  assert.deepEqual(result.answers.multi.value, ['one', 'two'])
+  assert.equal(result.answers.confirm.value, true)
+  assert.equal(result.answers.note.value, '日本語のコミット文字列')
+  assert.match(JSON.stringify(app.render({ state, t: { color: { label: '', error: 'error', primary: 'primary', text: 'text', muted: 'muted' } } })), /日本語のコミット文字列/)
+})
+
+test('partially answered form is omitted from no-argument list but reopens by ID with saved answers', () => {
+  const id = 'form-partial-reopen'
+  writeDocument(id, { version: 1, type: 'form', title: '途中回答', body: { items: [
+    { kind: 'yes-no', id: 'confirmed', label: '確認済み' },
+    { kind: 'free-text', id: 'details', label: '詳細' },
+  ] } })
+  fs.writeFileSync(path.join(diagrams, `${id}.result.json`), JSON.stringify({
+    version: 1,
+    answers: { confirmed: { kind: 'yes-no', value: true } },
+  }))
+
+  const list = app.init('')
+  assert.equal(list.mode, 'list')
+  assert.equal(list.list.some(item => item.id === id), false)
+
+  const reopened = app.init(id)
+  assert.equal(reopened.type, 'form')
+  assert.deepEqual(reopened.answers, { confirmed: { kind: 'yes-no', value: true } })
+  assert.equal(Object.hasOwn(reopened.answers, 'details'), false)
+})
+
+test('Ctrl+S commits a free-text draft and saves it for reopening without Enter', () => {
+  const id = 'form-ctrl-s-draft'
+  writeDocument(id, { version: 1, type: 'form', title: 'Form', body: { items: [
+    { kind: 'free-text', id: 'note', label: '自由記述' },
+    { kind: 'yes-no', id: 'confirm', label: '確認' },
+  ] } })
+  let state = app.init(id)
+  state = reduce(state, '下書きの回答')
+  assert.equal(state.draft, '下書きの回答')
+  const blockedNavigation = reduce(state, '', { downArrow: true })
+  assert.equal(blockedNavigation.selected, 0)
+  assert.equal(blockedNavigation.draft, '下書きの回答')
+  assert.match(blockedNavigation.error, /Enter/)
+
+  state = reduce(blockedNavigation, 's', { ctrl: true })
+  assert.equal(state.error, '')
+  assert.equal(state.draft, '')
+  assert.equal(state.dirty, false)
+  assert.equal(JSON.parse(fs.readFileSync(path.join(diagrams, `${id}.result.json`), 'utf8')).answers.note.value, '下書きの回答')
+  assert.equal(app.init(id).answers.note.value, '下書きの回答')
+})
+
+test('Ctrl+S refuses invalid free-text drafts without losing draft or saving other answers', () => {
+  const id = 'form-invalid-draft'
+  writeDocument(id, { version: 1, type: 'form', title: 'Form', body: { items: [
+    { kind: 'yes-no', id: 'confirm', label: '確認' },
+    { kind: 'free-text', id: 'note', label: '自由記述' },
+  ] } })
+  let state = app.init(id)
+  state = reduce(state, 'y')
+  state = reduce(state, '', { downArrow: true })
+  state = reduce(state, '   ')
+  state = reduce(state, 's', { ctrl: true })
+  assert.match(state.error, /入力が空/)
+  assert.equal(state.draft, '   ')
+  assert.equal(state.answers.confirm.value, true)
+  assert.equal(state.dirty, true)
+  assert.equal(fs.existsSync(path.join(diagrams, `${id}.result.json`)), false)
+})
+
+test('empty multiple-choice selection stays unanswered after save and reload', () => {
+  const id = 'form-empty-multiple'
+  writeDocument(id, { version: 1, type: 'form', title: 'Form', body: { items: [{ kind: 'multiple-choice', id: 'tags', label: '複数', options: [{ id: 'one', label: '一' }] }] } })
+  let state = app.init(id)
+  state = reduce(state, '1')
+  state = reduce(state, '1')
+  assert.deepEqual(state.answers, {})
+  state = reduce(state, 's', { ctrl: true })
+  assert.equal(state.error, '')
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(diagrams, `${id}.result.json`), 'utf8')).answers, {})
+  assert.deepEqual(app.init(id).answers, {})
+})
+
+test('free-text accepts q and Escape commits and saves before closing', () => {
+  const id = 'form-text-exit'
+  writeDocument(id, { version: 1, type: 'form', title: 'Form', body: { items: [
+    { kind: 'free-text', id: 'note', label: '自由記述' },
+    { kind: 'yes-no', id: 'confirm', label: '確認' },
+  ] } })
+  let state = app.init(id)
+  state = reduce(state, 'q')
+  assert.equal(state.draft, 'q')
+  state = reduce(state, '日本語')
+  assert.equal(state.draft, 'q日本語')
+  state = reduce(state, '', { downArrow: true })
+  assert.equal(state.selected, 0)
+  assert.equal(state.draft, 'q日本語')
+  assert.match(state.error, /Enter/)
+  assert.equal(reduce(state, '', { escape: true }), null)
+  const saved = JSON.parse(fs.readFileSync(path.join(diagrams, `${id}.result.json`), 'utf8'))
+  assert.equal(saved.answers.note.value, 'q日本語')
+  assert.equal(app.init(id).answers.note.value, 'q日本語')
+})
+
+test('form widget rejects corrupt and externally changed results without overwriting them', () => {
+  const id = 'form-corrupt'
+  writeDocument(id, { version: 1, type: 'form', title: 'Form', body: { items: [{ kind: 'yes-no', id: 'confirm', label: '確認' }] } })
+  fs.writeFileSync(path.join(diagrams, `${id}.result.json`), '{')
+  const corrupt = app.init(id)
+  assert.match(corrupt.error, /corrupt form results/)
+  const validId = 'form-conflict'
+  writeDocument(validId, { version: 1, type: 'form', title: 'Form', body: { items: [{ kind: 'free-text', id: 'note', label: '自由記述' }] } })
+  let state = app.init(validId)
+  state = reduce(state, '保留する回答')
+  const external = Buffer.from('{"version":1,"answers":{}}')
+  fs.writeFileSync(path.join(diagrams, `${validId}.result.json`), external)
+  state = reduce(state, 's', { ctrl: true })
+  assert.match(state.error, /changed externally/)
+  assert.equal(state.answers.note.value, '保留する回答')
+  assert.equal(state.dirty, true)
+  assert.deepEqual(fs.readFileSync(path.join(diagrams, `${validId}.result.json`)), external)
+})
+
 test('registers under the foundation-diagram widget command', () => {
   assert.equal(app.id, 'foundation-diagram')
-  assert.equal(app.usage, 'usage: /foundation-diagram <ID>')
+  assert.equal(app.usage, 'usage: /foundation-diagram [ID ...]')
+})
+
+test('no-argument mode lists unanswered diagrams, filters safely, and opens a selection', () => {
+  writeTree('needs-review')
+  writeTree('answered')
+  writeTree('extra-result-fields')
+  fs.writeFileSync(reviewPath('answered'), JSON.stringify({ version: 1, marks: { root: 'agree', leaf: 'hold' } }))
+  fs.writeFileSync(reviewPath('extra-result-fields'), JSON.stringify({ version: 1, marks: { root: 'agree', leaf: 'hold' }, source: 'external' }))
+  const state = app.init('')
+  assert.equal(state.mode, 'list')
+  assert.deepEqual(state.list.map(item => item.id), ['extra-result-fields', 'form-conflict', 'form-empty-multiple', 'form-invalid-draft', 'needs-review'])
+  let filtered = reduce(state, '/')
+  for (const char of 'needs-review') filtered = reduce(filtered, char)
+  assert.equal(filtered.filter, 'needs-review')
+  filtered = reduce(filtered, '\u001b[31m')
+  assert.equal(filtered.filter, 'needs-review')
+  filtered = reduce(filtered, '', { return: true })
+  filtered = reduce(filtered, '', { return: true })
+  assert.equal(filtered.mode, 'view')
+  assert.equal(filtered.id, 'needs-review')
+})
+
+test('multiple IDs create switchable tabs and save to the active diagram', () => {
+  writeTree('tab-one')
+  writeTree('tab-two')
+  const initial = app.init('tab-one tab-two')
+  assert.equal(initial.tabs.length, 2)
+  let state = reduce(initial, '', { tab: true })
+  assert.equal(state.id, 'tab-two')
+  state = reduce(state, 'a')
+  state = reduce(state, 's')
+  assert.deepEqual(JSON.parse(fs.readFileSync(reviewPath('tab-two'), 'utf8')), { version: 1, marks: { root: 'agree' } })
+  state = reduce(state, '', { tab: true, shift: true })
+  assert.equal(state.id, 'tab-one')
+  assert.deepEqual(state.marks, {})
+})
+
+test('list filtering accepts q and keeps the selected result in the terminal viewport', () => {
+  writeTree('q-filter-diagram')
+  let state = app.init('')
+  state = reduce(state, '/')
+  state = reduce(state, 'q')
+  assert.equal(state.filter, 'q')
+  assert.equal(state.filtering, true)
+  state = reduce(state, '', { return: true })
+  assert.equal(state.list.filter(item => `${item.id} ${item.title} ${item.type}`.toLowerCase().includes(state.filter)).length, 1)
+
+  for (let index = 0; index < 20; index++) writeTree(`scroll-item-${String(index).padStart(2, '0')}`)
+  state = { ...app.init(''), filter: 'scroll-item-', selected: 0 }
+  for (let index = 0; index < 10; index++) state = reduce(state, '', { downArrow: true })
+  const rendered = JSON.stringify(app.render({ state, rows: 12, t: { color: { label: '', error: 'error', primary: 'primary', text: 'text', muted: 'muted' } } }))
+  assert.match(rendered, /› scroll-item-10/)
+  assert.match(rendered, /\/ 23/)
+})
+
+test('page and wheel keys scroll rendered content without changing diagram selection', () => {
+  const nodes = [{ id: 'root', label: 'Root', parent: null }, ...Array.from({ length: 24 }, (_, index) => ({ id: `leaf-${index}`, label: `Leaf ${index}`, parent: 'root' }))]
+  writeTree('long-tree', nodes)
+  let state = app.init('long-tree')
+  const selected = state.selected
+  state = reduce(state, '', { wheelDown: true })
+  assert.equal(state.scroll, 3)
+  state = reduce(state, '', { wheelUp: true })
+  assert.equal(state.scroll, 0)
+  state = reduce(state, '', { pageDown: true })
+  assert.equal(state.scroll, 8)
+  assert.equal(state.selected, selected)
+  const rendered = app.render({ state, rows: 12, t: { color: { label: '', error: 'error', primary: 'primary', text: 'text', muted: 'muted' } } })
+  assert.match(JSON.stringify(rendered), /9-15 \/ 27/)
+  assert.doesNotMatch(JSON.stringify(rendered), /Leaf 0 /)
 })
 
 test('loads and displays flow nodes, labeled edges, and branches read-only', () => {
@@ -297,19 +527,47 @@ test('checklist save refuses while a cooperating CLI writer owns the shared lock
   fs.unlinkSync(lockPath)
 })
 
-test('quadrant widget renders axes, Japanese labels, coordinates, and rejects edits', () => {
+test('quadrant widget displays CLI spatial output and passes the requested diagram id', () => {
   const id = 'quadrant-widget'
   fs.writeFileSync(path.join(diagrams, `${id}.json`), JSON.stringify({ version: 1, type: 'quadrant', title: '優先度', body: { x_label: '効果', y_label: '緊急度', points: [{ id: 'a', label: '対応', x: 4, y: -2 }] } }))
   const state = app.init(id)
   assert.equal(state.type, 'quadrant')
   const rendered = JSON.stringify(app.render({ state, t: { color: { label: '', error: 'error', primary: '', text: '', muted: '' } } }))
-  assert.match(rendered, /横: 効果  縦: 緊急度/)
-  assert.match(rendered, /\(4, -2\) 対応/)
+  assert.match(rendered, /100 │ 0 ─ 1/)
+  assert.match(rendered, /-100 │ 2 ─ 3/)
+  assert.match(rendered, /\[北東\] \(40, 50\)/)
+  assert.doesNotMatch(rendered, /upper-left|左上 \(x</)
+  assert.deepEqual(fs.readFileSync(process.env.FOUNDATION_TEST_ARGS, 'utf8').trim().split('\n'), ['diagram', 'quadrant', 'render', id, '--width', '80'])
+  assert.equal(fs.readFileSync(process.env.FOUNDATION_TEST_HOME, 'utf8').trim(), root)
+  assert.equal(state.plotLines.some(line => line.includes('\r')), false)
   assert.equal(reduce(state, ' '), state)
 })
 
+test('quadrant subprocess receives the widget fallback home when HERMES_HOME is unset', () => {
+  const fallbackHome = path.join(root, 'fallback')
+  const home = path.join(fallbackHome, '.hermes')
+  const id = 'quadrant-fallback-home'
+  const fallbackDiagrams = path.join(home, 'plugin-data/foundation/diagrams')
+  fs.mkdirSync(fallbackDiagrams, { recursive: true })
+  fs.writeFileSync(path.join(fallbackDiagrams, `${id}.json`), JSON.stringify({ version: 1, type: 'quadrant', title: '優先度', body: { x_label: '効果', y_label: '緊急度', points: [] } }))
+  const previousHome = process.env.HOME
+  const previousHermesHome = process.env.HERMES_HOME
+  process.env.HOME = fallbackHome
+  delete process.env.HERMES_HOME
+  try {
+    const state = app.init(id)
+    assert.equal(state.error, '')
+    assert.equal(state.home, home)
+    assert.equal(fs.readFileSync(process.env.FOUNDATION_TEST_HOME, 'utf8').trim(), home)
+  } finally {
+    process.env.HOME = previousHome
+    if (previousHermesHome === undefined) delete process.env.HERMES_HOME
+    else process.env.HERMES_HOME = previousHermesHome
+  }
+})
+
 test('checklist and quadrant text is clipped by display cells at grapheme boundaries', () => {
-  const long = '界e\u0301'.repeat(1000)
+  const long = '界e\u0301'.repeat(500)
   const colors = { label: '', error: 'error', primary: 'primary', text: '', muted: '' }
   const renderedStrings = state => {
     const texts = []
@@ -386,6 +644,138 @@ test('invalid event diagrams are rejected without altering tree review behavior'
   const treeState = app.init(treeId)
   assert.equal(treeState.type, 'tree')
   assert.equal(reduce(treeState, 'a').marks.root, 'agree')
+})
+
+test('numeric widget renders through SDK charts and validates schema like the CLI', () => {
+  const examples = [
+    ['bar', [{ id: 'neg', label: '負値', value: -5 }, { id: 'zero', label: '零', value: 0 }, { id: 'pos', label: '正値', value: 5 }], 'hbars'],
+    ['trend', [{ id: 'later', label: '後', value: 8 }, { id: 'earlier', label: '前', value: -2 }], 'sparkline'],
+    ['gauge', [{ id: 'one', label: '達成率', value: 0 }], 'gauge'],
+  ]
+  for (const [kind, points, primitive] of examples) {
+    const id = `numeric-${kind}`
+    fs.writeFileSync(path.join(diagrams, `${id}.json`), JSON.stringify({ version: 1, type: 'numeric', title: '数値', body: { kind, min: -10, max: 10, unit: '件', points } }))
+    const state = app.init(id)
+    assert.equal(state.error, '')
+    assert.equal(state.type, 'numeric')
+    const previousCalls = chartCalls.length
+    const view = JSON.stringify(app.render({ state, t: { color: { label: '', error: 'error', primary: 'primary', text: 'text', muted: '' } } }))
+    assert.match(view, new RegExp(kind))
+    assert.ok(chartCalls.slice(previousCalls).some(([name]) => name === primitive), `${kind} must call sdk.${primitive}`)
+    if (kind === 'bar') for (const value of ['負値', '零', '正値', '0件', 'H']) assert.match(view, new RegExp(value))
+    if (kind === 'trend') {
+      assert.ok(view.indexOf('後:') < view.indexOf('前:'))
+      const spark = chartCalls.slice(previousCalls).find(([name]) => name === 'sparkline')
+      assert.deepEqual(spark, ['sparkline', [0, 100, 75.1, 37.6], 4])
+      assert.match(view, /▇▄/)
+    }
+    if (kind === 'gauge') assert.match(view, /達成率.*G/)
+  }
+
+  const extreme = 'numeric-extreme-trend'
+  fs.writeFileSync(path.join(diagrams, `${extreme}.json`), JSON.stringify({ version: 1, type: 'numeric', title: '極値', body: { kind: 'trend', min: -1e308, max: 1e308, unit: '件', points: [{ id: 'low', label: '低', value: -1e308 }, { id: 'middle', label: '中', value: 0 }, { id: 'high', label: '高', value: 1e308 }] } }))
+  const extremeState = app.init(extreme)
+  assert.equal(extremeState.error, '')
+  const previousCalls = chartCalls.length
+  const extremeView = JSON.stringify(app.render({ state: extremeState, t: { color: { label: '', error: 'error', primary: 'primary', text: 'text', muted: '' } } }))
+  const spark = chartCalls.slice(previousCalls).find(([name]) => name === 'sparkline')
+  assert.deepEqual(spark, ['sparkline', [0, 100, 0.1, 50.1, 87.6], 5])
+  assert.match(extremeView, /▁▅█/)
+
+  for (const [id, change] of [
+    ['numeric-empty-unit', body => { body.unit = '' }],
+    ['numeric-unknown-body', body => { body.extra = true }],
+    ['numeric-unknown-point', body => { body.points[0].extra = true }],
+    ['numeric-unknown-document', (body, doc) => { doc.extra = true }],
+  ]) {
+    const doc = { version: 1, type: 'numeric', title: '検証', body: { kind: 'gauge', min: 0, max: 1, unit: '%', points: [{ id: 'one', label: '値', value: 0.5 }] } }
+    change(doc.body, doc)
+    fs.writeFileSync(path.join(diagrams, `${id}.json`), JSON.stringify(doc))
+    assert.match(app.init(id).error, /invalid (numeric|unit)/)
+  }
+  fs.writeFileSync(path.join(diagrams, 'numeric-float-version.json'), '{"version":1.5,"type":"numeric","title":"検証","body":{"kind":"gauge","min":0,"max":1,"unit":"%","points":[]}}')
+  assert.match(app.init('numeric-float-version').error, /invalid diagram document/)
+  fs.writeFileSync(path.join(diagrams, 'numeric-integral-float-version.json'), '{"version":1.0,"type":"numeric","title":"検証","body":{"kind":"gauge","min":0,"max":1,"unit":"%","points":[]}}')
+  assert.equal(app.init('numeric-integral-float-version').error, '')
+
+  const multibyteTitle = { version: 1, type: 'numeric', title: '日'.repeat(1366), body: { kind: 'gauge', min: 0, max: 1, unit: '%', points: [] } }
+  fs.writeFileSync(path.join(diagrams, 'numeric-oversized-utf8-title.json'), JSON.stringify(multibyteTitle))
+  assert.match(app.init('numeric-oversized-utf8-title').error, /invalid title/)
+  const boundaryTitle = { ...multibyteTitle, title: '日'.repeat(1365) }
+  fs.writeFileSync(path.join(diagrams, 'numeric-boundary-utf8-title.json'), JSON.stringify(boundaryTitle))
+  assert.equal(app.init('numeric-boundary-utf8-title').error, '')
+})
+test('table widget loads CLI-shaped documents and wraps every Japanese cell without clipping', () => {
+  const id = 'table-widget'
+  const long = '日本語の長い比較項目'.repeat(16)
+  writeDocument(id, { version: 1, type: 'table', title: '比較表'.repeat(16), body: {
+    columns: [{ id: 'price', label: '料金' }, { id: 'feature', label: '機能詳細' }],
+    rows: [{ id: 'alpha', label: '案A', cells: ['無料', long] }, { id: 'beta', label: '案B', cells: ['', '互換性あり'] }],
+  } })
+  const state = app.init(id)
+  assert.equal(state.error, '')
+  assert.equal(state.type, 'table')
+  assert.equal(state.rows.length, 2)
+  const output = app.render({ state, t: { color: { label: '', error: 'error', primary: '', text: '', muted: '' } } })
+  const lines = []
+  const visit = value => {
+    if (!value || typeof value !== 'object') return
+    if (value.type === 'Text') lines.push(value.children.join(''))
+    value.children?.forEach(visit)
+  }
+  visit(output)
+  const width = text => [...text].reduce((cells, character) => cells + (/\p{Mark}/u.test(character) ? 0 : /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe10-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{1f300}-\u{1faff}]/u.test(character) ? 2 : 1), 0)
+  assert.ok(lines.every(line => width(line) <= 80), lines.join('\n'))
+  const cellLines = lines.slice(lines.findIndex(line => line.includes('機能詳細:')))
+  assert.ok(cellLines.map(line => line.replace(/^\s+/, '')).join('').includes(long))
+  assert.ok(lines.some(line => line.includes('料金: 無料')))
+  assert.ok(lines.some(line => line.includes('機能詳細:')))
+  assert.equal(reduce(state, 'x'), state)
+  assert.equal(reduce(state, '', { downArrow: true }).selected, 1)
+  assert.equal(reduce(state, '', { wheelDown: true }).selected, 0)
+
+  const invalidDocuments = [
+    { title: '不整合✔', cells: ['ok', '日本語'] },
+    { title: '不整合⚠', cells: ['ok', '日本語'] },
+    { title: '不整合', cells: ['✔', '日本語'] },
+    { title: '不整合', cells: ['ok', '⚠'] },
+  ]
+  for (const [index, invalid] of invalidDocuments.entries()) {
+    const invalidId = `${id}-ambiguous-${index}`
+    writeDocument(invalidId, { version: 1, type: 'table', title: invalid.title, body: {
+      columns: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], rows: [{ id: 'x', label: 'X', cells: invalid.cells }],
+    } })
+    assert.match(app.init(invalidId).error, /invalid table (document|row)/)
+  }
+
+  writeDocument(`${id}-invalid`, { version: 1, type: 'table', title: '不整合', body: {
+    columns: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], rows: [{ id: 'x', label: 'X', cells: ['only one'] }],
+  } })
+  assert.match(app.init(`${id}-invalid`).error, /invalid table row/)
+})
+
+test('sequence and timeline wrap fullwidth and long event fields without loss or overflow', () => {
+  const long = '長いメッセージ'.repeat(14)
+  const colors = { label: '', error: 'error', primary: '', text: '', muted: '' }
+  const getLines = state => {
+    const lines = []
+    const visit = value => {
+      if (!value || typeof value !== 'object') return
+      if (value.type === 'Text') lines.push(value.children.join(''))
+      value.children?.forEach(visit)
+    }
+    visit(app.render({ state, t: { color: colors } }))
+    return lines
+  }
+  const width = text => [...text].reduce((cells, character) => cells + (/\p{Mark}/u.test(character) ? 0 : /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe10-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{1f300}-\u{1faff}]/u.test(character) ? 2 : 1), 0)
+  writeDocument('sequence-long', { version: 1, type: 'sequence', title: long, body: { participants: [long, 'API'], events: [{ id: 'msg', from: long, to: 'API', message: long }] } })
+  const sequenceLines = getLines(app.init('sequence-long'))
+  assert.ok(sequenceLines.every(line => width(line) <= 80), sequenceLines.join('\n'))
+  assert.ok(sequenceLines.join('').includes(long))
+  writeDocument('timeline-long', { version: 1, type: 'timeline', title: long, body: { events: [{ id: 'event', date: '2024-01', label: long }] } })
+  const timelineLines = getLines(app.init('timeline-long'))
+  assert.ok(timelineLines.every(line => width(line) <= 80), timelineLines.join('\n'))
+  assert.ok(timelineLines.join('').includes(long))
 })
 
 test('normal save and reload persists marks', () => {

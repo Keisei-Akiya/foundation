@@ -171,3 +171,44 @@ fn render_reports_omitted_columns_when_width_is_insufficient() {
     assert_eq!((code, err.as_str()), (0, ""));
     assert!(output.contains("省略"));
 }
+
+#[test]
+fn clips_long_title_to_requested_display_width() {
+    let home = common::home("logic-table", "long-title");
+    let h = home.to_str().unwrap();
+    let title = "比較検討用の長いタイトルです".repeat(10);
+    let (code, _, err) = common::run(
+        "diagram",
+        &[
+            "table",
+            "create",
+            "long",
+            "--title",
+            &title,
+            "--column-id",
+            "a",
+            "--column-label",
+            "A",
+        ],
+        "",
+        &[("HERMES_HOME", h)],
+        &home,
+    );
+    assert_eq!((code, err.as_str()), (0, ""));
+
+    let (code, output, err) = common::run(
+        "diagram",
+        &["table", "render", "long", "--width", "20"],
+        "",
+        &[("HERMES_HOME", h)],
+        &home,
+    );
+    assert_eq!((code, err.as_str()), (0, ""));
+    let rendered_title = output.lines().next().unwrap();
+    assert!(rendered_title.ends_with('…'));
+    assert!(rendered_title.starts_with("比較検討用"));
+    assert!(unicode_width::UnicodeWidthStr::width(rendered_title) <= 20);
+    assert!(output
+        .lines()
+        .all(|line| unicode_width::UnicodeWidthStr::width(line) <= 20));
+}

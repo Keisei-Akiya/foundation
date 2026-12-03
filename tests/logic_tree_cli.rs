@@ -1,5 +1,211 @@
 mod common;
 
+#[test]
+fn prune_is_disabled_and_retains_all_data_even_for_old_answered_pairs() {
+    let home = common::home("diagram-management", "prune-disabled");
+    let dir = home.join(".hermes/plugin-data/foundation/diagrams");
+    std::fs::create_dir_all(&dir).unwrap();
+    let fixtures = [
+        (
+            "old-tree.json",
+            r#"{"version":1,"type":"tree","title":"t","body":{"nodes":[{"id":"n","label":"node","parent":null}]}}"#,
+        ),
+        (
+            "old-tree.review.json",
+            r#"{"version":1,"marks":{"n":"agree"}}"#,
+        ),
+        (
+            "old-checklist.json",
+            r#"{"version":1,"type":"checklist","title":"t","body":{"items":[{"id":"i","label":"item"}]}}"#,
+        ),
+        (
+            "old-checklist.checklist.json",
+            r#"{"version":1,"checks":{"i":true}}"#,
+        ),
+        (
+            "same-ids.json",
+            r#"{"version":1,"type":"tree","title":"new revision","body":{"nodes":[{"id":"n","label":"changed node","parent":null}]}}"#,
+        ),
+        (
+            "same-ids.review.json",
+            r#"{"version":1,"marks":{"n":"agree"}}"#,
+        ),
+    ];
+    for (name, contents) in fixtures {
+        std::fs::write(dir.join(name), contents).unwrap();
+    }
+    std::fs::write(dir.join(".old-tree.write.lock"), "writer active").unwrap();
+
+    let (code, out, err) = common::run(
+        "diagram",
+        &["manage", "prune", "--older-than-days", "30"],
+        "",
+        &[("HERMES_HOME", home.join(".hermes").to_str().unwrap())],
+        &home,
+    );
+    assert_eq!(code, 1);
+    assert!(out.is_empty());
+    assert!(err.contains("pruning is disabled"), "{err}");
+    assert!(err.contains("safe deletion cannot be guaranteed"), "{err}");
+    for (name, contents) in fixtures {
+        assert_eq!(std::fs::read_to_string(dir.join(name)).unwrap(), contents);
+    }
+    assert_eq!(
+        std::fs::read_to_string(dir.join(".old-tree.write.lock")).unwrap(),
+        "writer active"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn management_refuses_symlinked_storage_ancestors() {
+    let home = common::home("diagram-management", "storage-symlink");
+    let hermes = home.join(".hermes");
+    std::fs::create_dir_all(&hermes).unwrap();
+    let outside = home.join("outside");
+    let diagrams = outside.join("foundation/diagrams");
+    std::fs::create_dir_all(&diagrams).unwrap();
+    std::fs::write(
+        diagrams.join("old.json"),
+        r#"{"version":1,"type":"tree","title":"t","body":{"nodes":[{"id":"n","label":"node","parent":null}]}}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        diagrams.join("old.review.json"),
+        r#"{"version":1,"marks":{"n":"agree"}}"#,
+    )
+    .unwrap();
+    std::process::Command::new("touch")
+        .args(["-t", "200001010000"])
+        .arg(diagrams.join("old.review.json"))
+        .status()
+        .unwrap();
+    std::os::unix::fs::symlink(&outside, hermes.join("plugin-data")).unwrap();
+
+    let (code, _, err) = common::run(
+        "diagram",
+        &["manage", "prune", "--older-than-days", "30"],
+        "",
+        &[("HERMES_HOME", hermes.to_str().unwrap())],
+        &home,
+    );
+    assert_eq!(code, 1);
+    assert!(err.contains("pruning is disabled"));
+    assert!(diagrams.join("old.json").exists());
+    assert!(diagrams.join("old.review.json").exists());
+}
+
+#[test]
+fn prune_requires_an_explicit_positive_age() {
+    let home = common::home("diagram-management", "prune-args");
+    let (code, _, err) = common::run("diagram", &["manage", "prune"], "", &[], &home);
+    assert_eq!(code, 2);
+    assert!(err.contains("usage"));
+    let (code, _, err) = common::run(
+        "diagram",
+        &["manage", "prune", "--older-than-days", "0"],
+        "",
+        &[],
+        &home,
+    );
+    assert_eq!(code, 2);
+    assert!(err.contains("positive integer"));
+}
+
+#[test]
+fn management_lists_unanswered_and_answers_conservatively() {
+    let home = common::home("diagram-management", "list");
+    let dir = home.join(".hermes/plugin-data/foundation/diagrams");
+    std::fs::create_dir_all(&dir).unwrap();
+    let fixtures = [
+        (
+            "answered",
+            r#"{"version":1,"type":"tree","title":"t","body":{"nodes":[{"id":"n","label":"node","parent":null}]}}"#,
+        ),
+        (
+            "extra-result-fields",
+            r#"{"version":1,"type":"tree","title":"t","body":{"nodes":[{"id":"n","label":"node","parent":null}]}}"#,
+        ),
+        (
+            "partial",
+            r#"{"version":1,"type":"tree","title":"t","body":{"nodes":[{"id":"n","label":"node","parent":null},{"id":"m","label":"other","parent":"n"}]}}"#,
+        ),
+        (
+            "open",
+            r#"{"version":1,"type":"checklist","title":"t","body":{"items":[]}}"#,
+        ),
+        (
+            "form",
+            r#"{"version":1,"type":"form","title":"t","body":{}}"#,
+        ),
+        (
+            "form-empty",
+            r#"{"version":1,"type":"form","title":"t","body":{"items":[]}}"#,
+        ),
+    ];
+    for (id, json) in fixtures {
+        std::fs::write(dir.join(format!("{id}.json")), json).unwrap();
+    }
+    std::fs::write(
+        dir.join("answered.review.json"),
+        r#"{"version":1,"marks":{"n":"agree"}}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("extra-result-fields.review.json"),
+        r#"{"version":1,"marks":{"n":"agree"},"source":"external"}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("partial.review.json"),
+        r#"{"version":1,"marks":{"n":"agree"}}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("form.result.json"),
+        r#"{"version":1,"answers":{"x":"ok"}}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("form-empty.result.json"),
+        r#"{"version":1,"answers":{}}"#,
+    )
+    .unwrap();
+    std::fs::write(dir.join("broken.json"), "{").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("answered.json", dir.join("link.json")).unwrap();
+    let (code, out, err) = common::run("diagram", &["manage", "list"], "", &[], &home);
+    assert_eq!((code, err.as_str()), (0, ""));
+    let rows: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let statuses: std::collections::BTreeMap<_, _> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| (row["id"].as_str().unwrap(), row["status"].as_str().unwrap()))
+        .collect();
+    assert_eq!(statuses.get("answered"), Some(&"answered"));
+    assert_eq!(statuses.get("extra-result-fields"), Some(&"unanswered"));
+    assert_eq!(statuses.get("open"), Some(&"unanswered"));
+    assert_eq!(statuses.get("form"), Some(&"unknown"));
+    assert_eq!(statuses.get("form-empty"), Some(&"unanswered"));
+    assert_eq!(statuses.get("broken"), Some(&"unknown"));
+    #[cfg(unix)]
+    assert_eq!(statuses.get("link"), Some(&"unknown"));
+
+    let (code, out, err) = common::run("diagram", &[], "", &[], &home);
+    assert_eq!((code, err.as_str()), (0, ""));
+    let unanswered: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(
+        unanswered
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        vec!["extra-result-fields", "form-empty", "open", "partial"]
+    );
+}
+
 use serde_json::Value;
 use std::fs;
 
