@@ -1,7 +1,8 @@
 use std::{
     fs,
+    io::Write,
     path::PathBuf,
-    process::{Command, Output},
+    process::{Command, Output, Stdio},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -44,6 +45,44 @@ fn checked_output(program: &str, args: &[&str], current_dir: &std::path::Path) -
     output
 }
 
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+#[cfg(target_os = "linux")]
+fn run_with_pty(
+    command: &str,
+    input: &[u8],
+    base_url: &str,
+    envs: &[(&str, &std::path::Path)],
+    mode: Option<&str>,
+) -> Option<Output> {
+    assert!(
+        Command::new("script").arg("--version").output().is_ok(),
+        "util-linux script is required for PTY integration tests"
+    );
+    let mut child = Command::new("script");
+    child.args(["-q", "-e", "-c", command, "/dev/null"]);
+    child.env("FOUNDATION_BASE_URL", base_url);
+    for (name, value) in envs {
+        child.env(name, value);
+    }
+    if let Some(mode) = mode {
+        child.env("HERMES_TEST_MODE", mode);
+    } else {
+        child.env_remove("HERMES_TEST_MODE");
+    }
+    let mut child = child
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("could not start PTY session");
+    child.stdin.take().unwrap().write_all(input).unwrap();
+    Some(child.wait_with_output().unwrap())
+}
+
+#[cfg(target_os = "linux")]
 #[test]
 fn installs_archive_and_enables_hermes_plugin() {
     let temp = TestDir::new();
@@ -54,6 +93,7 @@ fn installs_archive_and_enables_hermes_plugin() {
     let fake_bin = root.join("fake-bin");
     let hermes_log = root.join("hermes-args");
     let external_dirs_file = root.join("external-dirs.json");
+    let display_file = root.join("display-interface");
     let isolated_home = root.join("isolated-home");
     let crontab_file = root.join("test-crontab");
     fs::create_dir_all(&isolated_home).unwrap();
@@ -200,10 +240,11 @@ fn installs_archive_and_enables_hermes_plugin() {
     .unwrap();
     checked_output("chmod", &["+x", fake_crontab.to_str().unwrap()], root);
     fs::write(&external_dirs_file, "[\"/existing/skills\"]\n").unwrap();
+    fs::write(&display_file, "plain\n").unwrap();
     let hermes = fake_bin.join("hermes");
     fs::write(
         &hermes,
-        "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$HERMES_TEST_LOG\"\ncase \"$1:$2\" in\n  config:get)\n    case \"${HERMES_TEST_MODE:-}\" in\n      get-fail) printf 'config get failed for skills.external_dirs\\n' >&2; exit 3 ;;\n      invalid-json) printf '{invalid\\n'; exit 0 ;;\n      invalid-shape) printf '%s\\n' '{\"private-setting\":\"do not expose\"}'; exit 0 ;;\n      missing-config) printf '[]\\n'; exit 0 ;;\n    esac\n    if [ -f \"$HERMES_TEST_EXTERNAL_DIRS_FILE\" ]; then cat \"$HERMES_TEST_EXTERNAL_DIRS_FILE\"; else printf '[]\\n'; fi ;;\n  config:set)\n    if [ \"${HERMES_TEST_MODE:-}\" = set-fail ]; then printf 'config set rejected skills.external_dirs\\n' >&2; exit 4; fi\n    printf '%s\\n' \"$4\" > \"$HERMES_TEST_EXTERNAL_DIRS_FILE\" ;;\n  plugins:enable) printf 'plugins:\\n  enabled:\\n    - foundation\\nother-setting: preserved\\n' > \"$HERMES_HOME/config.yaml\" ;;\n  *) exit 2 ;;\nesac\n",
+        "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$HERMES_TEST_LOG\"\ncase \"$1:$2\" in\n  config:get)\n    case \"${HERMES_TEST_MODE:-}\" in\n      get-fail) printf 'config get failed for skills.external_dirs\\n' >&2; exit 3 ;;\n      invalid-json) printf '{invalid\\n'; exit 0 ;;\n      invalid-shape) printf '%s\\n' '{\"private-setting\":\"do not expose\"}'; exit 0 ;;\n      missing-config) printf '[]\\n'; exit 0 ;;\n    esac\n    if [ -f \"$HERMES_TEST_EXTERNAL_DIRS_FILE\" ]; then cat \"$HERMES_TEST_EXTERNAL_DIRS_FILE\"; else printf '[]\\n'; fi ;;\n  config:set)\n    if [ \"$3\" = display.interface ]; then\n      [ \"${HERMES_TEST_MODE:-}\" != display-set-fail ] || { printf 'display config rejected\\n' >&2; exit 5; }\n      printf '%s\\n' \"$4\" > \"$HERMES_TEST_DISPLAY_FILE\"\n    else\n      if [ \"${HERMES_TEST_MODE:-}\" = set-fail ]; then printf 'config set rejected skills.external_dirs\\n' >&2; exit 4; fi\n      printf '%s\\n' \"$4\" > \"$HERMES_TEST_EXTERNAL_DIRS_FILE\"\n    fi ;;\n  plugins:enable) printf 'plugins:\\n  enabled:\\n    - foundation\\nother-setting: preserved\\n' > \"$HERMES_HOME/config.yaml\" ;;\n  *) exit 2 ;;\nesac\n",
     )
     .unwrap();
     checked_output("chmod", &["+x", hermes.to_str().unwrap()], root);
@@ -248,6 +289,7 @@ fn installs_archive_and_enables_hermes_plugin() {
         .env("PATH", &path)
         .env("HERMES_TEST_LOG", &hermes_log)
         .env("HERMES_TEST_EXTERNAL_DIRS_FILE", &external_dirs_file)
+        .env("HERMES_TEST_DISPLAY_FILE", &display_file)
         .output()
         .unwrap();
 
@@ -263,6 +305,12 @@ fn installs_archive_and_enables_hermes_plugin() {
     assert!(stdout.contains(&format!("Downloading {archive} (latest)")));
     assert!(stdout.contains("SHA256 verified."));
     assert!(stdout.contains(&format!("Installed foundation {VERSION}")));
+    assert!(stdout.contains("no controlling terminal is available"));
+    assert!(stdout.contains(&format!(
+        "HERMES_HOME={} hermes config set display.interface tui",
+        shell_quote(&install_dir.to_string_lossy())
+    )));
+    assert!(stdout.contains("hermes config set display.interface tui"));
     assert!(stdout.contains(&format!(
         "binary: {}",
         install_dir.join("bin/foundation").display()
@@ -359,22 +407,94 @@ fn installs_archive_and_enables_hermes_plugin() {
         fs::read_to_string(install_dir.join("shell-hooks-allowlist.json")).unwrap(),
         "{\"allowlist\": []}\n"
     );
-    let rerun = Command::new("sh")
-        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/install.sh"))
-        .args(["--hermes-home", install_dir.to_str().unwrap()])
+    let installer = concat!(env!("CARGO_MANIFEST_DIR"), "/install.sh");
+    let command = format!(
+        "sh '{}' --hermes-home '{}'",
+        installer,
+        install_dir.display()
+    );
+    let mut rerun = Command::new("script")
+        .args(["-q", "-e", "-c", &command, "/dev/null"])
         .env("FOUNDATION_BASE_URL", &base_url)
         .env("HOME", &isolated_home)
         .env("CRONTAB_TEST_FILE", &crontab_file)
         .env("PATH", &path)
         .env("HERMES_TEST_LOG", &hermes_log)
         .env("HERMES_TEST_EXTERNAL_DIRS_FILE", &external_dirs_file)
-        .output()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .unwrap();
+    rerun.stdin.take().unwrap().write_all(b"n\n").unwrap();
+    let rerun = rerun.wait_with_output().unwrap();
     assert!(
         rerun.status.success(),
         "idempotent reinstall failed: {}",
         String::from_utf8_lossy(&rerun.stderr)
     );
+    let rerun_output = String::from_utf8_lossy(&rerun.stdout);
+    assert!(rerun_output.contains("Set Hermes display.interface to tui? [Y/n]"));
+    assert!(rerun_output.contains("Foundation TUI widgets require the Hermes TUI interface"));
+    assert!(!fs::read_to_string(&hermes_log)
+        .unwrap()
+        .contains("config set display.interface tui"));
+    assert_eq!(fs::read_to_string(&display_file).unwrap(), "plain\n");
+
+    let prompt_command = format!(
+        "sh {} --hermes-home {}",
+        shell_quote(installer),
+        shell_quote(&install_dir.to_string_lossy())
+    );
+    let envs = [
+        ("HOME", isolated_home.as_path()),
+        ("CRONTAB_TEST_FILE", crontab_file.as_path()),
+        ("PATH", std::path::Path::new(&path)),
+        ("HERMES_TEST_LOG", hermes_log.as_path()),
+        (
+            "HERMES_TEST_EXTERNAL_DIRS_FILE",
+            external_dirs_file.as_path(),
+        ),
+        ("HERMES_TEST_DISPLAY_FILE", display_file.as_path()),
+    ];
+    for (input, expected) in [
+        (b"y\n".as_slice(), "tui\n"),
+        (b"\n".as_slice(), "tui\n"),
+        (b"maybe\ny\n".as_slice(), "tui\n"),
+    ] {
+        let output = run_with_pty(&prompt_command, input, &base_url, &envs, None).unwrap();
+        assert!(
+            output.status.success(),
+            "prompt install failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(fs::read_to_string(&display_file).unwrap(), expected);
+        if input.starts_with(b"maybe") {
+            assert!(String::from_utf8_lossy(&output.stdout).contains("Please answer y or n."));
+        }
+    }
+    let before_eof = fs::read_to_string(&display_file).unwrap();
+    let eof = run_with_pty(&prompt_command, b"", &base_url, &envs, None).unwrap();
+    assert!(eof.status.success());
+    assert_eq!(fs::read_to_string(&display_file).unwrap(), before_eof);
+    let before_failure = fs::read_to_string(&display_file).unwrap();
+    let failed = run_with_pty(
+        &prompt_command,
+        b"y\n",
+        &base_url,
+        &envs,
+        Some("display-set-fail"),
+    )
+    .unwrap();
+    assert!(!failed.status.success());
+    assert!(
+        String::from_utf8_lossy(&failed.stdout).contains("setting was not confirmed")
+            || String::from_utf8_lossy(&failed.stderr).contains("setting was not confirmed"),
+        "failed prompt missing error: stdout={} stderr={}",
+        String::from_utf8_lossy(&failed.stdout),
+        String::from_utf8_lossy(&failed.stderr)
+    );
+    assert_eq!(fs::read_to_string(&display_file).unwrap(), before_failure);
     assert_eq!(
         fs::read_to_string(isolated_home.join(".config/foundation/prune-repositories")).unwrap(),
         format!("{}\n{}\n", worktree.display(), git_repo.display())
@@ -421,6 +541,7 @@ fn installs_archive_and_enables_hermes_plugin() {
         .env("PATH", &path)
         .env("HERMES_TEST_LOG", &hermes_log)
         .env("HERMES_TEST_EXTERNAL_DIRS_FILE", &external_dirs_file)
+        .env("HERMES_TEST_DISPLAY_FILE", &display_file)
         .output()
         .unwrap();
     assert!(
@@ -446,6 +567,7 @@ fn installs_archive_and_enables_hermes_plugin() {
         .env("PATH", &path)
         .env("HERMES_TEST_LOG", &hermes_log)
         .env("HERMES_TEST_EXTERNAL_DIRS_FILE", &external_dirs_file)
+        .env("HERMES_TEST_DISPLAY_FILE", &display_file)
         .output()
         .unwrap();
     assert!(
@@ -472,6 +594,7 @@ fn installs_archive_and_enables_hermes_plugin() {
         .env("PATH", &path)
         .env("HERMES_TEST_LOG", &hermes_log)
         .env("HERMES_TEST_EXTERNAL_DIRS_FILE", &external_dirs_file)
+        .env("HERMES_TEST_DISPLAY_FILE", &display_file)
         .output()
         .unwrap();
     assert!(
@@ -532,6 +655,7 @@ fn installs_archive_and_enables_hermes_plugin() {
         .env("PATH", &path)
         .env("HERMES_TEST_LOG", &hermes_log)
         .env("HERMES_TEST_EXTERNAL_DIRS_FILE", &external_dirs_file)
+        .env("HERMES_TEST_DISPLAY_FILE", &display_file)
         .output()
         .unwrap();
     assert!(ambiguous.status.success());
@@ -715,6 +839,7 @@ fn installs_archive_and_enables_hermes_plugin() {
         .env("PATH", &path)
         .env("HERMES_TEST_LOG", &physical_log)
         .env("HERMES_TEST_EXTERNAL_DIRS_FILE", &external_dirs_file)
+        .env("HERMES_TEST_DISPLAY_FILE", &display_file)
         .output()
         .unwrap();
     assert!(!physical.status.success());
