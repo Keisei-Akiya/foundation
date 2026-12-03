@@ -1,6 +1,8 @@
 use serde_json::Value;
 use std::{env, fs, path::PathBuf, time::Duration};
 
+mod tui;
+
 const RELEASE_API: &str = "https://api.github.com/repos/Keisei-Akiya/foundation/releases/latest";
 const BINARY_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -298,6 +300,10 @@ pub fn run(args: &[String]) -> i32 {
                 || (!explicit_version && matches) =>
         {
             println!("最新です (version {target})");
+            if let Err(error) = tui::configure_tui_interface(&home) {
+                eprintln!("{error}");
+                return 1;
+            }
             return 0;
         }
         Err(error) => {

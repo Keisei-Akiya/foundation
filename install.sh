@@ -96,6 +96,8 @@ src="$tmp/x/foundation"
 [ -f "$src/VERSION" ] || die "archive is missing VERSION"
 [ -f "$src/adapters/hermes/widgets/foundation-diagram.mjs" ] \
   || die "archive is missing adapters/hermes/widgets/foundation-diagram.mjs"
+[ -f "$src/scripts/configure-tui-interface.sh" ] \
+  || die "archive is missing scripts/configure-tui-interface.sh"
 installed_version="$(cat "$src/VERSION")"
 
 mkdir -p "$hermes_home"
@@ -187,6 +189,9 @@ if ! HERMES_HOME="$hermes_home" hermes config set skills.external_dirs "$merged_
 fi
 HERMES_HOME="$hermes_home" hermes plugins enable foundation \
   || die "enabling the native plugin failed (the install itself is complete)"
+
+sh "$share_dir/scripts/configure-tui-interface.sh" "$hermes_home" \
+  || die "could not set Hermes display.interface to tui"
 
 sh "$share_dir/scripts/install-prune.sh" "$share_dir"
 

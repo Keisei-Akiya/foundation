@@ -111,6 +111,7 @@ fn run(home: &Path, url: &str, record: &Path, args: &[&str]) -> Output {
         .output()
         .unwrap()
 }
+
 #[test]
 fn updates_latest_via_tag_script_and_passes_home() {
     let t = Temp::new();
