@@ -1,6 +1,3 @@
-//! `foundation focus` の外から見える振る舞い。`foundation decide` の provider はモックサーバで代用する。
-//! 発話は合成の短文だけを使う（実発話は置かない）。
-
 mod common;
 
 use common::{accept, reply};
@@ -36,7 +33,6 @@ fn answers(inspect: f64, implement: f64, verify: f64, answer: f64) -> String {
     .to_string()
 }
 
-/// decide の応答を返すモックを立てて CLI を 1 回呼ぶ。返り値は (終了コード, stdout, 送られた本文)。
 fn with_decide(status: &'static str, body: String) -> (i32, String, Value) {
     let h = home("decide");
     let l = TcpListener::bind("127.0.0.1:0").unwrap();

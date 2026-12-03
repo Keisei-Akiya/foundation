@@ -1,13 +1,6 @@
-//! `foundation decide` の応答から focus か「人間へ戻す」かを決める純粋な判定（#208）。
-//!
-//! 候補は host が持つ `Focus` の4つだけで、`foundation decide` は各候補が当てはまる確率を答えるだけである。
-//! 閾値は `intake-hint`（ADR 0003）の値を仮に流用している。実測してから見直す。
-
 use serde_json::{json, Map, Value};
 
-/// この確率以上なら、その focus が当てはまるとみなす。
 const FLAG_AT: f64 = 0.5;
-/// この帯に入った候補が1つでもあれば低信頼として人間へ戻す（両端を含む）。
 const LOW: f64 = 0.35;
 const HIGH: f64 = 0.65;
 
@@ -27,7 +20,6 @@ impl Focus {
         Focus::Answer,
     ];
 
-    /// `questions.json` の質問名と、結果の `focus` 値に使う。
     fn name(self) -> &'static str {
         match self {
             Focus::Inspect => "inspect",
@@ -45,9 +37,6 @@ fn human(reason: &str, probabilities: Option<Map<String, Value>>) -> Value {
     }
 }
 
-/// `foundation decide` の応答本文を受け取り、結果を返す。
-/// 判断できない入力（JSON でない、質問の欠け、範囲外の確率）は `undecidable` とする。
-/// 帯の中の確率がある、どれも当てはまらない、複数が当てはまる、のときは `low_confidence` とする。
 pub(super) fn judge(response: &str) -> Value {
     let Ok(parsed) = serde_json::from_str::<Value>(response) else {
         return human("undecidable", None);

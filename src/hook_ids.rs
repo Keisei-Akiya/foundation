@@ -58,6 +58,12 @@ pub const HOOK_IDS: &[HookId] = &[
         ecc_ids: &["pre:observe:continuous-learning"],
     },
     HookId {
+        id: "pre:llm:focus",
+        subcommand: Some("focus"),
+        aliases: &[],
+        ecc_ids: &["pre:llm:focus"],
+    },
+    HookId {
         id: "prompt:submit",
         subcommand: Some("prompt-submit"),
         aliases: &[],

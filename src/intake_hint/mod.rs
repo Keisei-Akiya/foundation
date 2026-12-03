@@ -16,8 +16,6 @@ pub fn run(args: &[String]) -> i32 {
     run_with("intake-hint", QUESTIONS, judge::judge, args)
 }
 
-/// 入力の検査、`decide` への送信、判定の出力までの共通の流れ。`focus` もこれを使う。
-/// 質問セットと判定関数だけがサブコマンドごとに違う。
 pub(crate) fn run_with(
     name: &str,
     questions: &str,
