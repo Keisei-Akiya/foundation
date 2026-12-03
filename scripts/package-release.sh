@@ -29,10 +29,10 @@ mkdir -p "$root/bin" "$root/scripts"
 
 install -m 0755 -- "$bin" "$root/bin/foundation"
 printf '%s\n' "$version" > "$root/VERSION"
-for path in adapters skills docs scripts/foundation-prune.sh scripts/install-prune.sh scripts/prune-migrate-legacy.py scripts/prune-update-crontab.py README.md AGENTS.md; do
+for path in adapters skills docs scripts/foundation-prune.sh scripts/install-prune.sh scripts/configure-tui-interface.sh scripts/prune-migrate-legacy.py scripts/prune-update-crontab.py README.md AGENTS.md; do
   cp -R -- "$repo_root/$path" "$root/$path"
 done
-chmod 0755 "$root/scripts/foundation-prune.sh" "$root/scripts/install-prune.sh"
+chmod 0755 "$root/scripts/foundation-prune.sh" "$root/scripts/install-prune.sh" "$root/scripts/configure-tui-interface.sh"
 chmod 0644 "$root/scripts/prune-migrate-legacy.py" "$root/scripts/prune-update-crontab.py"
 # Keep placeholders out of the distributed tree.
 find "$root" -name .gitkeep -type f -delete

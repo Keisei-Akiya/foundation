@@ -118,9 +118,8 @@ fn run_without_tty(
 
 fn path_with_fake_bin(fake_bin: &Path) -> std::ffi::OsString {
     std::env::join_paths(
-        std::iter::once(fake_bin.to_path_buf()).chain(std::env::split_paths(
-            &std::env::var_os("PATH").unwrap_or_default(),
-        )),
+        std::iter::once(fake_bin.to_path_buf())
+            .chain([PathBuf::from("/usr/bin"), PathBuf::from("/bin")]),
     )
     .unwrap()
 }
@@ -312,6 +311,77 @@ fn no_tty_manual_command_handles_quoted_hermes_home() {
 }
 
 #[test]
+fn no_tty_manual_command_resolves_relative_hermes_home_before_printing() {
+    let temp = Temp::new();
+    let origin = temp.0.join("origin");
+    let later = temp.0.join("later");
+    let relative_home = PathBuf::from("relative-hermes-home");
+    let expected_home = origin.join(&relative_home);
+    fs::create_dir_all(expected_home.join("foundation")).unwrap();
+    fs::create_dir_all(&later).unwrap();
+    fs::write(
+        expected_home.join("foundation/VERSION"),
+        format!("{}\n", env!("CARGO_PKG_VERSION")),
+    )
+    .unwrap();
+    let fake_bin = temp.0.join("bin");
+    fs::create_dir_all(&fake_bin).unwrap();
+    let record = temp.0.join("hermes-home-record");
+    fs::write(
+        fake_bin.join("hermes"),
+        "#!/bin/sh\nprintf '%s' \"$HERMES_HOME\" > \"$FOUNDATION_TEST_RECORD\"\n",
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(fake_bin.join("hermes"), fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let (url, server) = serve(vec![format!(
+        r#"{{"tag_name":"v{}"}}"#,
+        env!("CARGO_PKG_VERSION")
+    )
+    .into_bytes()]);
+    let path = path_with_fake_bin(&fake_bin);
+    let output = Command::new(env!("CARGO_BIN_EXE_foundation"))
+        .args(["update", "--hermes-home"])
+        .arg(&relative_home)
+        .current_dir(&origin)
+        .env("HOME", &temp.0)
+        .env_remove("HERMES_HOME")
+        .env("FOUNDATION_RELEASE_API_URL", format!("{url}/api"))
+        .env("FOUNDATION_INSTALLER_BASE_URL", format!("{url}/raw"))
+        .env("PATH", &path)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stdout={} stderr={}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let command = stdout
+        .lines()
+        .find(|line| line.starts_with("HERMES_HOME="))
+        .expect("manual command should be printed");
+    let executed = Command::new("sh")
+        .args(["-c", command])
+        .current_dir(&later)
+        .env("HOME", &temp.0)
+        .env("FOUNDATION_TEST_RECORD", &record)
+        .env("PATH", &path)
+        .output()
+        .unwrap();
+    assert!(executed.status.success());
+    assert_eq!(
+        fs::read_to_string(record).unwrap(),
+        expected_home.to_string_lossy()
+    );
+    assert_eq!(server.join().unwrap().len(), 1);
+}
+
+#[test]
 fn downloaded_installer_manual_command_handles_quoted_hermes_home() {
     let temp = Temp::new();
     let home = temp.0.join("hermes home 'quoted");
@@ -340,6 +410,11 @@ fn downloaded_installer_manual_command_handles_quoted_hermes_home() {
     fs::write(
         payload.join("scripts/install-prune.sh"),
         "#!/bin/sh\nexit 0\n",
+    )
+    .unwrap();
+    fs::write(
+        payload.join("scripts/configure-tui-interface.sh"),
+        include_bytes!("../scripts/configure-tui-interface.sh"),
     )
     .unwrap();
     let archive = "foundation-x86_64-unknown-linux-musl.tar.gz";

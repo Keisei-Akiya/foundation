@@ -188,6 +188,7 @@ fn installs_archive_and_enables_hermes_plugin() {
     .unwrap();
     for script in [
         "install-prune.sh",
+        "configure-tui-interface.sh",
         "prune-migrate-legacy.py",
         "prune-update-crontab.py",
     ] {

@@ -28,11 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/Keisei-Akiya/foundation/main/instal
 それ以外の設定とhook許可設定は変更せず、起動中のgatewayも再起動しない。
 反映にはgatewayの再起動が必要である。
 Hermes CLIが見つからない場合は、配置を完了した後にエラーで停止する。
-インストールまたは更新のたびに、Hermes の `display.interface` を `tui` に設定するか確認する。
-Enter または `y` を選ぶと設定し、`n` を選ぶと変更せず、TUI widget は Hermes の TUI interface が必要だと案内する。
-この回答は保存しない。
-対話端末が使えない場合は設定を変更せず、手動設定コマンドを表示する。
-`foundation update --check` は設定を変更せず、確認もしない。
+インストール時と更新時の Hermes TUI 設定確認の詳細は [インストールと更新](docs/installation.md) を参照。
 プラグインを無効にする場合は `hermes plugins disable foundation` を実行する。
 
 ## 定期 pruning
