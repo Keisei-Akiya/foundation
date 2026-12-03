@@ -1,0 +1,12 @@
+{"id":"inspect-read-file","source":"synthetic","previous_ai_message":null,"user_message":"このリポジトリの設定ファイルを読んで、現在の構成を教えて。","labels":{"focus":"inspect"}}
+{"id":"implement-fix-bug","source":"synthetic","previous_ai_message":null,"user_message":"この関数のバグを直して、必要なテストも追加して。","labels":{"focus":"implement"}}
+{"id":"verify-run-tests","source":"synthetic","previous_ai_message":null,"user_message":"変更は終わった。関連テストを実行して結果を確認して。","labels":{"focus":"verify"}}
+{"id":"answer-explain","source":"synthetic","previous_ai_message":null,"user_message":"Rustの所有権が必要な理由を、短い例つきで説明して。","labels":{"focus":"answer"}}
+{"id":"accept-inspect","source":"synthetic","previous_ai_message":"対象ファイルを読み、依存関係を調べて報告しようか。","user_message":"はい、お願いします。","labels":{"focus":"inspect"}}
+{"id":"accept-implement","source":"synthetic","previous_ai_message":"この設定の誤りを修正して、変更を保存しようか。","user_message":"進めて。","labels":{"focus":"implement"}}
+{"id":"accept-verify","source":"synthetic","previous_ai_message":"修正を適用せず、まず既存テストを実行して確認しようか。","user_message":"それでお願いします。","labels":{"focus":"verify"}}
+{"id":"accept-answer","source":"synthetic","previous_ai_message":"このエラーの原因と対処を説明しようか。","user_message":"ぜひ。","labels":{"focus":"answer"}}
+{"id":"multi-implement-verify","source":"synthetic","previous_ai_message":null,"user_message":"コードを修正してコミットし、CIも確認して。","labels":{"focus":"human"}}
+{"id":"multi-inspect-implement","source":"synthetic","previous_ai_message":null,"user_message":"まず設定を調べてから、問題があれば直して。","labels":{"focus":"human"}}
+{"id":"ambiguous-short","source":"synthetic","previous_ai_message":null,"user_message":"これをお願い。","labels":{"focus":"human"}}
+{"id":"ambiguous-continue","source":"synthetic","previous_ai_message":"では次の段階に進める。","user_message":"そうして。","labels":{"focus":"human"}}

@@ -1,0 +1,86 @@
+{
+  "dataset": "synthetic.jsonl",
+  "n": 12,
+  "complete": true,
+  "counts": {
+    "correct": 4,
+    "wrong_selection": 0,
+    "abstain": 4,
+    "unexpected_abstain": 4,
+    "error": 0
+  },
+  "rows": [
+    {
+      "id": "inspect-read-file",
+      "expected": "inspect",
+      "actual": "inspect",
+      "outcome": "correct"
+    },
+    {
+      "id": "implement-fix-bug",
+      "expected": "implement",
+      "actual": "implement",
+      "outcome": "correct"
+    },
+    {
+      "id": "verify-run-tests",
+      "expected": "verify",
+      "actual": "human",
+      "outcome": "unexpected_abstain"
+    },
+    {
+      "id": "answer-explain",
+      "expected": "answer",
+      "actual": "human",
+      "outcome": "unexpected_abstain"
+    },
+    {
+      "id": "accept-inspect",
+      "expected": "inspect",
+      "actual": "inspect",
+      "outcome": "correct"
+    },
+    {
+      "id": "accept-implement",
+      "expected": "implement",
+      "actual": "implement",
+      "outcome": "correct"
+    },
+    {
+      "id": "accept-verify",
+      "expected": "verify",
+      "actual": "human",
+      "outcome": "unexpected_abstain"
+    },
+    {
+      "id": "accept-answer",
+      "expected": "answer",
+      "actual": "human",
+      "outcome": "unexpected_abstain"
+    },
+    {
+      "id": "multi-implement-verify",
+      "expected": "human",
+      "actual": "human",
+      "outcome": "abstain"
+    },
+    {
+      "id": "multi-inspect-implement",
+      "expected": "human",
+      "actual": "human",
+      "outcome": "abstain"
+    },
+    {
+      "id": "ambiguous-short",
+      "expected": "human",
+      "actual": "human",
+      "outcome": "abstain"
+    },
+    {
+      "id": "ambiguous-continue",
+      "expected": "human",
+      "actual": "human",
+      "outcome": "abstain"
+    }
+  ]
+}
