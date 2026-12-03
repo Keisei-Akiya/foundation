@@ -159,6 +159,12 @@ pub const HOOK_IDS: &[HookId] = &[
         aliases: &[],
         ecc_ids: &["session:end:marker"],
     },
+    HookId {
+        id: "pre:llm:focus",
+        subcommand: Some("focus"),
+        aliases: &[],
+        ecc_ids: &["pre:llm:focus"],
+    },
 ];
 
 /// Find a hook by its stable Foundation ID.

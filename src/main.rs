@@ -149,6 +149,7 @@ mod desktop_notify;
 mod diagram;
 mod doc_warning;
 mod evaluate_session;
+mod focus;
 mod format_typecheck;
 mod gateguard;
 mod governance_capture;
@@ -203,7 +204,7 @@ fn main() {
     let command = args.next().unwrap_or_default();
     if args.next().is_some() || hook_ids::find_by_subcommand(&command).is_none() {
         eprintln!(
-            "usage: foundation <config-protection|preflight|hookify|post-observer|lifecycle|worktrunk-guard|push-rebase|decide|intake-hint|wiki-search|diagram|version|update [--check|--version X.Y.Z] [--hermes-home DIR]>"
+            "usage: foundation <config-protection|preflight|hookify|post-observer|lifecycle|decide|intake-hint|wiki-search|focus|diagram|worktrunk-guard|push-rebase|version|update [--check|--version X.Y.Z] [--hermes-home DIR]>"
         );
         std::process::exit(2);
     }
@@ -241,6 +242,7 @@ fn main() {
         "push-rebase" => push_rebase::run(&payload),
         "post-async" => post_async::run(&payload),
         "compact-summary" => compact_summary::run(&payload),
+        "focus" => focus::run(&payload),
         _ => unreachable!(),
     }
     let _ = io::stdout().flush();
