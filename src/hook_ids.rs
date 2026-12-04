@@ -58,12 +58,6 @@ pub const HOOK_IDS: &[HookId] = &[
         ecc_ids: &["pre:observe:continuous-learning"],
     },
     HookId {
-        id: "pre:llm:focus",
-        subcommand: Some("focus"),
-        aliases: &[],
-        ecc_ids: &["pre:llm:focus"],
-    },
-    HookId {
         id: "prompt:submit",
         subcommand: Some("prompt-submit"),
         aliases: &[],
@@ -187,7 +181,7 @@ mod tests {
 
     const MAIN_RS: &str = include_str!("main.rs");
     const INVENTORY: &str = include_str!("../adapters/hermes/hooks/INVENTORY.md");
-    const NON_HOOK_COMMANDS: &[&str] = &["decide", "version", "update", "focus"];
+    const NON_HOOK_COMMANDS: &[&str] = &["decide", "version", "update"];
 
     #[test]
     fn ids_and_command_names_are_unique() {
