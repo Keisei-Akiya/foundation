@@ -143,7 +143,7 @@ def test_disabled_by_default_and_runs_through_real_hermes_dispatch(monkeypatch):
             conversation_history=[
                 {"role": "user", "content": "synthetic earlier question"},
                 {"role": "assistant", "content": "synthetic: previous normal text"},
-                {"role": "user", "content": "synthetic: verify changes"},
+                {"role": "user", "content": "synthetic: normalized historical user"},
                 {"role": "assistant", "tool_calls": [{"id": "call"}], "content": "ignored tool turn"},
                 {"role": "tool", "content": "ignored output"},
             ],

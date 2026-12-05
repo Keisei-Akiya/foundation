@@ -20,13 +20,6 @@
 
 - `wiki-search/`: `foundation wiki-search` の使い方。バイナリは別途インストールして利用する。
 
-## レビューと入口の補助
-
-- `instruction-enforcement-review/`: `SKILL.md` や `AGENTS.md` の指示から、既存手段との重複と決定的に検査できる候補を見つけ、制御案と限界をまとめる。
-- `decision-review/`: 文書・テスト・言語共通の関数型設計について、`foundation decide` で判断材料を得る質問セット、spec 生成、過去の計測結果。
-- `intake-hint/`: `foundation intake-hint` の使い方と、人間へ戻す扱い、計測結果。
-- `focus/`: `foundation focus` で、作業の向き（inspect / implement / verify / answer）を選ぶ使い方。助言のみで、閾値は実測前。
-
 ## Git と Worktrunk
 
 - `git-worktrunk-policy/`: Hermesでのブランチ・worktree作成方針と、best-effortなterminal guardの範囲、push前の自動rebase。

@@ -8,22 +8,10 @@ _CATEGORIES = frozenset({"inspect", "implement", "verify", "answer"})
 _TIMEOUT_SECONDS = 10
 
 
-def _previous_ai_message(history: Any, user_message: str) -> str | None:
+def _previous_ai_message(history: Any) -> str | None:
     if not isinstance(history, list):
         return None
-    user_index = next(
-        (
-            index
-            for index in range(len(history) - 1, -1, -1)
-            if isinstance(history[index], dict)
-            and history[index].get("role") == "user"
-            and history[index].get("content") == user_message
-        ),
-        None,
-    )
-    if user_index is None:
-        return None
-    for message in reversed(history[:user_index]):
+    for message in reversed(history):
         if not isinstance(message, dict) or message.get("role") != "assistant":
             continue
         if message.get("tool_calls"):
@@ -62,7 +50,7 @@ def on_pre_llm_call(core: Any, **kwargs: Any) -> dict[str, str] | None:
     payload = {
         "user_message": user_message,
         "previous_ai_message": _previous_ai_message(
-            kwargs.get("conversation_history"), user_message
+            kwargs.get("conversation_history")
         ),
     }
     try:
