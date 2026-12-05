@@ -1,6 +1,6 @@
 ---
 name: decide-cli
-description: Use when calling Jev or Microsoft-Decision through `foundation decide`. Covers spec format and dry-run.
+description: Use when calling `foundation decide` for typed judgments. Covers spec format and dry-run.
 ---
 
 # decide-cli

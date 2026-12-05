@@ -201,6 +201,7 @@ def _core() -> types.SimpleNamespace:
         run_subcommand=lambda *a, **k: run_subcommand(*a, **k),
         payload=lambda *a, **k: _payload(*a, **k),
         hermes_home=lambda: _hermes_home(),
+        focus_enabled=lambda: (_hermes_home() / "plugin-data" / "foundation" / "focus.enabled").is_file(),
         HookFailure=HookFailure,
         logger=logger,
     )

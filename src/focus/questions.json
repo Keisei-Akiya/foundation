@@ -1,0 +1,22 @@
+[
+  {
+    "name": "inspect",
+    "type": "predicate",
+    "instructions": "user_message が、ファイルやシステムを変えずに、読む・調べる・確認することを求めているか。直前の AI 発言への短い返事の場合は、その発言が提案している作業で判断する。"
+  },
+  {
+    "name": "implement",
+    "type": "predicate",
+    "instructions": "user_message が、コードや設定やファイルの作成・修正・削除など、変更を加える作業を求めているか。直前の AI 発言への短い返事の場合は、その発言が提案している作業で判断する。"
+  },
+  {
+    "name": "verify",
+    "type": "predicate",
+    "instructions": "user_message が、変更や主張が目的を満たすかを、テストや実機の確認で確かめることを求めているか。直前の AI 発言への短い返事の場合は、その発言が提案している作業で判断する。"
+  },
+  {
+    "name": "answer",
+    "type": "predicate",
+    "instructions": "user_message が、作業を伴わず、会話で答えることだけを求めているか（質問への回答、説明、意見、相談）。直前の AI 発言への短い返事の場合は、その発言が提案している作業で判断する。"
+  }
+]

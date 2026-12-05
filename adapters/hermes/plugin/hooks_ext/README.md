@@ -6,3 +6,11 @@
 `core.payload(event, kwargs)` は shell hook と同じ stdin JSON を作る。
 `core.hermes_home()` は `HERMES_HOME` を返す。
 読み込みに失敗した拡張はログに残して読み飛ばす。他の hook は止まらない。
+
+## Focus advice
+
+`focus_hook.py` は Hermes の `pre_llm_call` に登録される opt-in hook であり、Hermes が渡す `conversation_history` から直近の user message と通常の assistant reply を取得して `foundation focus` に渡す。
+assistant の tool-call message は prior reply として使わない。
+有効化する場合は `<HERMES_HOME>/plugin-data/foundation/focus.enabled` を作る。
+hook は分類結果を助言 context として付与するだけで、実行スキルではなくツールを制御しない。
+通信・分類失敗時は通常の Hermes 処理を継続する。

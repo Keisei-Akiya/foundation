@@ -15,25 +15,43 @@ class StopSessionExtensionTests(unittest.TestCase):
         shutil.copy2(BINARY_PATH, binary)
         binary.chmod(0o755)
 
-    def test_post_llm_call_is_a_real_event_and_records_private_data_free_metadata(self):
+    def test_post_llm_call_filters_path_content_from_summary_and_evaluation_metadata(self):
         self.assertIn("post_llm_call", registered_hooks())
-        history = [{"role": "user", "content": f"private user {i}"} for i in range(10)]
+        history = [
+            {"role": "user", "content": f"private user {i} /home/private-{i}"}
+            for i in range(9)
+        ] + [{"role": "user", "content": "Please test the safe synthetic user item"}]
+        assistant_response = "private assistant response /home/private-assistant"
+        summary = self.runtime.home / "plugin-data/foundation/session-summary.jsonl"
+        summary.parent.mkdir(parents=True, exist_ok=True)
+        (summary.parent / "session-summary.enabled").write_text("", encoding="utf-8")
         invoke_hook(
             "post_llm_call",
             session_id="session-1",
             conversation_history=history,
-            assistant_response="private assistant response",
+            assistant_response=assistant_response,
             model="test-model",
             platform="cli",
         )
-        summary = self.runtime.home / "plugin-data/foundation/session-summary.jsonl"
         evaluation = self.runtime.home / "plugin-data/foundation/session-evaluation.jsonl"
         record = json.loads(summary.read_text(encoding="utf-8").splitlines()[0])
-        marker = json.loads(evaluation.read_text(encoding="utf-8").splitlines()[0])
-        self.assertEqual(record["user_message_count"], 10)
+        evaluation_text = evaluation.read_text(encoding="utf-8")
+        marker = json.loads(evaluation_text.splitlines()[0])
+        self.assertEqual(record["event"], "stop:session-end")
+        self.assertIn("Purpose:", record["summary"])
+        self.assertIn("Work: Please test the safe synthetic user item", record["summary"])
+        self.assertEqual(marker["user_message_count"], 10)
         self.assertEqual(marker["status"], "eligible_for_manual_review")
-        self.assertNotIn("private user", summary.read_text(encoding="utf-8"))
-        self.assertNotIn("private assistant response", summary.read_text(encoding="utf-8"))
+        summary_text = summary.read_text(encoding="utf-8")
+        for excluded in (
+            *(f"private user {i}" for i in range(9)),
+            "/home/private-",
+            assistant_response,
+        ):
+            self.assertNotIn(excluded, summary_text)
+        self.assertNotIn("safe synthetic user item", evaluation_text)
+        self.assertNotIn("private user", evaluation_text)
+        self.assertNotIn(assistant_response, evaluation_text)
 
 
 if __name__ == "__main__":

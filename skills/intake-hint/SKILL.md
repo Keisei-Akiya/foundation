@@ -28,8 +28,8 @@ echo '{"previous_ai_message": "対応方針を2案出しました。", "user_mes
 
 - `user_message` は必須の空でない文字列。人間の最後の発話をそのまま渡す。
 - `previous_ai_message` は文字列か `null`。直前の AI 発言がなければ `null`。
-- `--dry-run` は、送信せずに、Jev へ送る本文を出力する。初めて使うときと、質問を変えたときは先に確認する。
-- `--timeout` は Jev リクエストのタイムアウト秒数。既定値は `60`、指定可能範囲は `1`〜`600`。
+- `--dry-run` は、送信せずに、判断に使う spec を出力する。初めて使うときと、質問を変えたときは先に確認する。
+- `--timeout` は判断リクエストのタイムアウト秒数。既定値は `60`、指定可能範囲は `1`〜`600`。
 - 入力が不正なとき（JSON でない、`user_message` が空、1 MiB 超）は、使い方を標準エラーに出して終了コード `2` で終わる。
 - 判断できないときも終了コードは `0` で、結果の JSON が `route: "human"` を返す。
 
@@ -64,7 +64,7 @@ echo '{"previous_ai_message": "対応方針を2案出しました。", "user_mes
 ```
 
 - `low_confidence`: `new_task` か `standing_rule` の確率が `0.35` 以上 `0.65` 以下（両端を含む）。
-- `undecidable`: Jev に届かない、応答が JSON でない、フラグが欠けている、確率が範囲外。
+- `undecidable`: provider への通信に失敗した、応答が JSON でない、フラグが欠けている、確率が範囲外。
 - 人間に発話の意図を確認する。
   確認が済むまで、発話を自分で解釈して作業や承認を進めない（fail closed。`docs/adr/0003-intake-hint.md`）。
 - `route: "human"` のときに `instruction` や `reply` はない。hint の値があるかのように扱わない。

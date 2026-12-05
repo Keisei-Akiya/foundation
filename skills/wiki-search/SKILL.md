@@ -36,7 +36,7 @@ foundation wiki-search --wiki ~/wiki \
 - `--domain-max` は残すドメインの最大数。既定値は `5`。
 - `--threshold` はページ関連スコア `P(low) + P(high)` の下限。既定値は `0.2`。
 - `--max-results` は返すページの最大件数。既定値は `10`。
-- `--timeout` は Jev リクエストのタイムアウト秒数。既定値は `60`、指定可能範囲は `1`〜`600`。
+- `--timeout` は判断リクエストのタイムアウト秒数。既定値は `60`、指定可能範囲は `1`〜`600`。
 - `--log-path` は JSONL ログの追記先。既定値は `$XDG_STATE_HOME/foundation/wiki-search.jsonl`。`XDG_STATE_HOME` が未設定の場合は `~/.local/state/foundation/wiki-search.jsonl`。
 - 閾値は `0`〜`1`、最大数・最大件数は `1` 以上。
 
@@ -48,4 +48,4 @@ foundation wiki-search --wiki ~/wiki \
 
 ## ログ
 
-呼び出しごとに JSONL を1行追記する。既定の保存先は上記のとおりで、`--log-path` で変更できる。各レコードには UTC の `timestamp`、質問の `input`、全ドメインの確率 `domain_probabilities`、全ページの `page_scores`、返したページ `returned_pages`、Jev の使用量 `usage` が含まれる。ドメインで候補外となり採点されなかったページのスコアは `null`。ページ本文は Jev に送られず、ログにも記録されない。
+呼び出しごとに JSONL を1行追記する。既定の保存先は上記のとおりで、`--log-path` で変更できる。各レコードには UTC の `timestamp`、質問の `input`、全ドメインの確率 `domain_probabilities`、全ページの `page_scores`、返したページ `returned_pages`、provider の使用量 `usage` が含まれる。ドメインで候補外となり採点されなかったページのスコアは `null`。ページ本文は判断先の provider に送られず、ログにも記録されない。
