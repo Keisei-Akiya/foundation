@@ -51,3 +51,17 @@ echo '{"previous_ai_message": null, "user_message": "この設定ファイルが
 - `undecidable`: provider の失敗、JSON でない応答、質問の欠け、範囲外の確率。`probabilities` は付かない。
 
 人間へ戻されたら、確認が済むまで自分で focus を決めて作業を進めない。
+
+## Hermes の自動助言
+
+自動判定は初期状態で無効であり、有効化するときは `<HERMES_HOME>/plugin-data/foundation/focus.enabled` を作成する。
+例: `mkdir -p "$HERMES_HOME/plugin-data/foundation" && touch "$HERMES_HOME/plugin-data/foundation/focus.enabled"`。
+無効化するときは同ファイルを削除する。
+有効な場合、Hermes の `pre_llm_call` でユーザー発話ごとに同期実行し、結果を次の推論へ助言として注入する。
+入力は現在の `user_message` と、履歴に存在する直近の通常 assistant 発言だけで、会話履歴全体は送らない。
+直近発言のない場合は `previous_ai_message: null` を渡す。
+「通常発言」は assistant ロールで tool_calls がなく、空でない文字列 content を持つ履歴項目とする。
+会話内容は `foundation decide` の既存設定に従う先へ送られ得る。
+hook は内容を保存・ログ出力せず、独自の provider やモデルを指定しない。
+実行 timeout は10秒で、失敗時はHermesのfail-openにより助言なしで継続する。
+棄権と実行失敗は別の助言として示すが、いずれも作業を強制停止せず、意図が不明な場合の確認を促す。
