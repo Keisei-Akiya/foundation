@@ -16,6 +16,10 @@
 
 - `diagram-type-selection/`: 図の大分類と実装済み図型を二段階で選び、該当しない場合に `none` へ戻す手順。
 
+## テスト
+
+- `property-based-testing/`: property-based testing のツール選び。Rust は proptest、Python は Hypothesis。
+
 ## 検索
 
 - `wiki-search/`: `foundation wiki-search` の使い方。バイナリは別途インストールして利用する。
