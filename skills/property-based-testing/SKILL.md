@@ -16,7 +16,6 @@ description: Use when writing property-based tests in this repo. Picks the tool 
 
 - 判定の純粋関数、redact、パーサーなど、値が動くものを性質にする。
 - タイムアウト、接続拒否、認証ヘッダー、CLI 引数の誤りなど、状況が違うものは example のまま書く。
-- 失敗時の seed は `proptest-regressions/` に残るので、コミットして再現に使う。
 
 ## 比較で選んだ理由
 
