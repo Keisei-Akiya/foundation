@@ -1,180 +1,26 @@
-use serde_json::Value;
-use std::io::{self, Read, Write};
+use std::io::Write;
 
-const PROTECTED: &[&str] = &[
-    ".eslintrc",
-    ".eslintrc.js",
-    ".eslintrc.cjs",
-    ".eslintrc.json",
-    ".eslintrc.yml",
-    ".eslintrc.yaml",
-    "eslint.config.js",
-    "eslint.config.mjs",
-    "eslint.config.cjs",
-    "eslint.config.ts",
-    "eslint.config.mts",
-    "eslint.config.cts",
-    ".prettierrc",
-    ".prettierrc.js",
-    ".prettierrc.cjs",
-    ".prettierrc.json",
-    ".prettierrc.yml",
-    ".prettierrc.yaml",
-    "prettier.config.js",
-    "prettier.config.cjs",
-    "prettier.config.mjs",
-    "biome.json",
-    "biome.jsonc",
-    ".ruff.toml",
-    "ruff.toml",
-    ".shellcheckrc",
-    ".stylelintrc",
-    ".stylelintrc.json",
-    ".stylelintrc.yml",
-    ".markdownlint.json",
-    ".markdownlint.yaml",
-    ".markdownlintrc",
-    "lint-ratchet-baseline.json",
-];
-const EDIT_TOOLS: &[&str] = &[
-    "patch",
-    "write_file",
-    "edit",
-    "edit_file",
-    "write",
-    "apply_patch",
-    "str_replace_editor",
-];
-const MAX_STDIN: usize = 1_048_576;
+mod domains;
+mod shared;
 
-fn warn(message: &str) {
-    eprintln!("[foundation-config-protection] {message}")
-}
-fn as_nonempty_string(value: Option<&Value>) -> Option<&str> {
-    value
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-}
-fn json_type(value: &Value) -> &'static str {
-    match value {
-        Value::Null => "NoneType",
-        Value::Bool(_) => "bool",
-        Value::Number(_) => "int",
-        Value::String(_) => "str",
-        Value::Array(_) => "list",
-        Value::Object(_) => "dict",
-    }
-}
-
-fn input() -> Option<Value> {
-    let mut raw = String::new();
-    if io::stdin()
-        .take((MAX_STDIN + 1) as u64)
-        .read_to_string(&mut raw)
-        .is_err()
-        || raw.len() > MAX_STDIN
-    {
-        return None;
-    }
-    serde_json::from_str(&raw).ok()
-}
-
-fn frontmatter(text: &str) -> Option<(std::collections::HashMap<String, String>, String)> {
-    let mut lines = text.lines();
-    if lines.next()?.trim() != "---" {
-        return None;
-    }
-    let mut map = std::collections::HashMap::new();
-    let mut body = String::new();
-    let mut ended = false;
-    for line in lines {
-        if !ended && line.trim() == "---" {
-            ended = true;
-            continue;
-        }
-        if ended {
-            body.push_str(line);
-            body.push('\n');
-            continue;
-        }
-        if line.trim().is_empty() || line.trim_start().starts_with('#') {
-            continue;
-        }
-        if line.starts_with(char::is_whitespace) {
-            return None;
-        }
-        let (key, val) = line.split_once(':')?;
-        let key = key.trim();
-        let mut val = val.trim().to_string();
-        if key.is_empty()
-            || !key.chars().all(|c| c.is_ascii_lowercase() || c == '_')
-            || map.contains_key(key)
-            || val.starts_with(['[', '{', '|', '>'])
-        {
-            return None;
-        }
-        if val.len() >= 2
-            && ((val.starts_with('"') && val.ends_with('"'))
-                || (val.starts_with('\'') && val.ends_with('\'')))
-        {
-            val = val[1..val.len() - 1].to_string();
-        }
-        if let Some((before, _)) = val.split_once(" #") {
-            val = before.trim().to_string();
-        }
-        map.insert(key.to_string(), val);
-    }
-    if ended {
-        Some((map, body.trim().to_string()))
-    } else {
-        None
-    }
-}
-
-fn valid_id(v: &str, max: usize, extra: &str) -> bool {
-    !v.is_empty()
-        && v.len() <= max
-        && v.split('/').all(|p| p != "." && p != "..")
-        && v.chars()
-            .all(|c| c.is_ascii_alphanumeric() || "._".contains(c) || extra.contains(c))
-}
-
-mod check_console_log;
-mod compact_summary;
-mod config_protection;
-mod cost_tracker;
-mod decide;
-mod desktop_notify;
-mod diagram;
-mod doc_warning;
-mod evaluate_session;
-mod focus;
-mod format_typecheck;
-mod gateguard;
-mod governance_capture;
-mod hook_ids;
-mod hookify;
-mod intake_hint;
-mod lifecycle;
-mod mcp_health;
-mod observe;
-mod post_async;
-mod post_observer;
-mod preflight;
-mod prompt_submit;
-mod push_rebase;
-mod session_end;
-mod session_hooks;
-mod session_marker;
-#[allow(dead_code)] // Public API for forthcoming stateful hooks; current hooks retain legacy paths.
-mod state;
-mod stop_hookify;
-mod suggest_compact;
-mod update;
-mod version;
-mod wiki_search;
-mod worktrunk_guard;
+use domains::diagram::services::diagram;
+use domains::guardrail::services::{
+    check_console_log, config_protection, doc_warning, format_typecheck, gateguard, hookify,
+    preflight, push_rebase, stop_hookify, worktrunk_guard,
+};
+use domains::input::services::{focus, intake_hint};
+use domains::judgment::services::decide;
+use domains::notify::services::desktop_notify;
+use domains::release::services::{update, version};
+use domains::session::services::{
+    compact_summary, evaluate_session, lifecycle, post_async, prompt_submit, session_end,
+    session_hooks, suggest_compact,
+};
+use domains::telemetry::services::{
+    cost_tracker, governance_capture, mcp_health, observe, post_observer,
+};
+use domains::wiki_search::services::wiki_search;
+use shared::{hook_ids, stdin::input};
 
 fn main() {
     let all: Vec<String> = std::env::args().skip(1).collect();
@@ -247,5 +93,5 @@ fn main() {
         "compact-summary" => compact_summary::run(&payload),
         _ => unreachable!(),
     }
-    let _ = io::stdout().flush();
+    let _ = std::io::stdout().flush();
 }
