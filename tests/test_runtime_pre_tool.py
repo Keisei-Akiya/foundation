@@ -118,8 +118,6 @@ def test_pre_tool_call_dispatches_governance_capture_opt_in_through_hermes():
         previous = os.environ.get("FOUNDATION_GOVERNANCE_CAPTURE")
         os.environ["FOUNDATION_GOVERNANCE_CAPTURE"] = "1"
         try:
-            # Governance capture is best-effort stderr telemetry; exercise its opted-in
-            # classification via the actual Hermes callback, and assert it does not block.
             results = invoke_hook(
                 "pre_tool_call",
                 tool_name="terminal",

@@ -1,4 +1,3 @@
-"""Rebase onto the origin base branch before `git push` (issue #195)."""
 
 GUARDED_PROFILE = "default"
 GUARDED_TOOL = "terminal"
@@ -19,7 +18,6 @@ def _profile():
 
 
 def _interpret(result):
-    """Map the subcommand's JSON reply to a hook result (None = allow)."""
     if result is None:
         return _block("foundation push-rebase returned no output; terminal command blocked")
     action = result.get("action")
@@ -44,7 +42,7 @@ def _guard(core, kwargs):
         return None
     try:
         profile = _profile()
-    except Exception as error:  # noqa: BLE001 - fail closed when profile identity is unavailable
+    except Exception as error:
         return _block(f"foundation push-rebase failed ({error}); terminal command blocked")
     if profile != GUARDED_PROFILE:
         return None

@@ -1,14 +1,4 @@
 #!/bin/sh
-# foundation installer.
-#
-#   curl -fsSL https://raw.githubusercontent.com/Keisei-Akiya/foundation/main/install.sh | sh
-#   curl -fsSL https://raw.githubusercontent.com/Keisei-Akiya/foundation/main/install.sh | sh -s -- --version X.Y.Z
-#
-# Replace X.Y.Z with the actual version of a published release.
-# Downloads the prebuilt release from GitHub Releases, verifies its SHA256, then
-# installs into <HERMES_HOME>. Hermes CLI enables the native plugin and registers
-# the installed skills directory; hook allowlists are untouched and Hermes is
-# never restarted. The native plugin is always enabled.
 set -eu
 
 REPO="Keisei-Akiya/foundation"
@@ -84,7 +74,6 @@ curl -fsSL --proto '=https,file' --tlsv1.2 -o "$tmp/$ASSET" "$base_url/$ASSET" \
 curl -fsSL --proto '=https,file' --tlsv1.2 -o "$tmp/$ASSET.sha256" "$base_url/$ASSET.sha256" \
   || die "download failed: $base_url/$ASSET.sha256"
 
-# The checksum file names the asset; verify from inside the download directory.
 (cd "$tmp" && sha256sum -c "$ASSET.sha256" >/dev/null 2>&1) \
   || die "SHA256 verification failed for $ASSET"
 printf 'SHA256 verified.\n'
@@ -120,7 +109,6 @@ install -m 0755 "$src/bin/foundation" "$bin_dir/foundation.new"
 mv -f "$bin_dir/foundation.new" "$bin_dir/foundation"
 rm -rf "$src/bin"
 
-# Replace the shared tree in two renames so a failure leaves the old copy intact.
 rm -rf "$share_dir.new"
 mv "$src" "$share_dir.new"
 rm -rf "$share_dir.old"
@@ -128,14 +116,10 @@ rm -rf "$share_dir.old"
 mv "$share_dir.new" "$share_dir"
 rm -rf "$share_dir.old"
 
-# Keep the foundation widget in its own namespaced filename. Refuse to replace
-# a user file at that path unless it carries the managed marker above.
 mkdir -p "$widget_dir"
 install -m 0644 "$share_dir/adapters/hermes/widgets/foundation-diagram.mjs" "$widget_path.new"
 mv -f "$widget_path.new" "$widget_path"
 
-# Place the native plugin where Hermes discovers it. A foreign
-# plugins/foundation is left untouched; Hermes CLI activation follows below.
 plugin_link="$hermes_home/plugins/foundation"
 plugin_target="../foundation/adapters/hermes/plugin"
 plugin_note="plugin : $plugin_link"

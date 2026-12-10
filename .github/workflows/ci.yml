@@ -40,7 +40,7 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets --all-features --locked -- -D warnings
       - name: No comments
-        run: scripts/check-no-comments.sh
+        run: python3 scripts/check_no_comments.py
       - name: Format
         run: cargo fmt --all -- --check
       - name: Shell syntax

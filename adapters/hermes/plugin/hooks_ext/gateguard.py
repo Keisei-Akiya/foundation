@@ -1,4 +1,3 @@
-"""Session/file first-touch factual reminder extension."""
 
 def register(ctx, core):
     def pre(**kwargs):

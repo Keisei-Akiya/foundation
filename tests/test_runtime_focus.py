@@ -122,7 +122,6 @@ def test_disabled_by_default_and_runs_through_real_hermes_dispatch(monkeypatch):
         monkeypatch.setattr(plugin, "_core", lambda: core)
         monkeypatch.setattr(plugin, "resolve_binary", lambda: str(runtime.bin / "foundation"))
         monkeypatch.setattr(plugin, "_hermes_home", lambda: runtime.home)
-        # Load the real plugin into the isolated manager with opt-in enabled.
         manager.unload()
         _reset_plugin_managers_for_tests()
         manager = hermes_plugins.PluginManager()

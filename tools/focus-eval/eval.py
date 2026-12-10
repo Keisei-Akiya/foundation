@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""focus の合成ラベル評価を行う。利用者の実会話は受け付けない。"""
 
 import argparse
 import hashlib

@@ -1,4 +1,3 @@
-"""Queue non-blocking hook messages and inject them on the next model turn."""
 from __future__ import annotations
 
 from typing import Any

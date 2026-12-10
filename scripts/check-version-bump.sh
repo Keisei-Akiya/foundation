@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
-# 配布物に影響する変更があるのに Cargo.toml の version が上がっていなければ失敗する。
-# 使い方: scripts/check-version-bump.sh <base-ref>   例: origin/main
 set -euo pipefail
 
 base="${1:?usage: check-version-bump.sh <base-ref>}"
 
-# version を上げるべきパス。.agents/skills/release/SKILL.md の基準と同じ内容を保つ。
 dist_paths=(src adapters skills install.sh scripts/package-release.sh Cargo.lock)
 
 read_version() { sed -n 's/^version = "\(.*\)"$/\1/p' | head -n1; }

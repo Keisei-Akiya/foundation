@@ -1,4 +1,3 @@
-"""Best-effort post-turn persistence and session review marker hooks."""
 
 from __future__ import annotations
 

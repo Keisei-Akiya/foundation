@@ -1,4 +1,3 @@
-"""Dispatch post-tool observers on a bounded background worker."""
 from __future__ import annotations
 
 import threading
@@ -12,12 +11,9 @@ def register(ctx: Any, core: Any) -> None:
         def dispatch() -> None:
             try:
                 core.run_subcommand("post-async", payload, strict=False, timeout=5)
-            except Exception as error:  # noqa: BLE001 - observer is fail-open
+            except Exception as error:
                 core.logger.warning("foundation post-async failed: %s", error)
 
-        # The callback must not await observer work. The daemon worker lets
-        # Hermes shut down without joining it; work still in flight at shutdown
-        # may be lost. The helper's timeout bounds each child subprocess.
         threading.Thread(
             target=dispatch,
             name="foundation-post-async",

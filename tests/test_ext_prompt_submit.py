@@ -22,7 +22,6 @@ class PromptSubmitExtensionTests(unittest.TestCase):
         self._old_cwd = Path.cwd()
         __import__("os").chdir(self.project)
         self.addCleanup(__import__("os").chdir, self._old_cwd)
-        # Hermes caches one plugin manager per process; reload against this isolated home.
         from hermes_cli.plugins import get_plugin_manager
 
         get_plugin_manager().discover_and_load(force=True)
