@@ -7,14 +7,11 @@ fn first(values: &[Option<u64>]) -> u64 {
     values.iter().find_map(|v| *v).unwrap_or(0)
 }
 
-/// Hermes の `post_api_request` ペイロードから 1 回分の利用量を作る。
 pub fn usage_record(payload: &HookPayload) -> ApiUsage {
     let default = Usage::default();
     let usage = payload.usage.as_ref().unwrap_or(&default);
     let raw_input = first(&[usage.prompt_tokens, usage.input_tokens]);
     let cache_read = first(&[usage.cache_read_input_tokens, usage.cached_tokens]);
-    // OpenAI-style prompt_tokens includes cached_tokens. Anthropic's input_tokens
-    // reports uncached input, while cache read/write counts are separate.
     let input_tokens = if usage.prompt_tokens.is_some() && usage.cached_tokens.is_some() {
         raw_input.saturating_sub(cache_read)
     } else {
@@ -37,7 +34,6 @@ pub fn usage_record(payload: &HookPayload) -> ApiUsage {
     }
 }
 
-/// セッションの API 利用量を合算し、設定済みの単価があれば費用を見積もる。
 pub fn session_total(session: &str, rows: &[&ApiUsage], prices: &PriceTable) -> SessionTotal {
     let (mut input, mut output, mut cache_write, mut cache_read) = (0u64, 0u64, 0u64, 0u64);
     let mut model = "unknown";
@@ -102,7 +98,6 @@ pub fn session_total(session: &str, rows: &[&ApiUsage], prices: &PriceTable) -> 
     }
 }
 
-/// 累計 1 件を `cost-report` の 1 行にする。
 pub fn report_line(session: &str, row: &SessionTotal) -> String {
     let invalid = |why: &str| format!("{session}\tinvalid/incomplete record ({why})");
     let Some(input) = row.input_tokens else {

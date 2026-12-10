@@ -1,5 +1,3 @@
-//! Stable identifiers for Foundation hooks.
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HookId {
     pub id: &'static str,
@@ -161,13 +159,11 @@ pub const HOOK_IDS: &[HookId] = &[
     },
 ];
 
-/// Find a hook by its stable Foundation ID.
-#[allow(dead_code)] // Public lookup API; currently used by tests and downstream integrations.
+#[allow(dead_code)]
 pub fn find_by_id(id: &str) -> Option<&'static HookId> {
     HOOK_IDS.iter().find(|hook| hook.id == id)
 }
 
-/// Find a hook by its primary subcommand or one of its aliases.
 pub fn find_by_subcommand(subcommand: &str) -> Option<&'static HookId> {
     HOOK_IDS
         .iter()

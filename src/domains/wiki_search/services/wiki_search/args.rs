@@ -14,7 +14,6 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
     let mut wiki = None;
     let mut threshold = 0.2;
     let mut max_results = 10;
-    // Provisional defaults; tune only after retrieval evaluation.
     let mut domain_threshold = 0.1;
     let mut domain_max = 5;
     let mut timeout = 60;

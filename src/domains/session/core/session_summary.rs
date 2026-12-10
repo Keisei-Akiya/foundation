@@ -106,7 +106,6 @@ fn tool_operation_count(history: &[&Message]) -> usize {
 }
 
 fn contains_secret_or_command(text: &str) -> bool {
-    // Best-effort filtering only; summaries are local, but this is not a secret scanner.
     let lower = text.to_ascii_lowercase();
     if [
         "authorization: bearer",

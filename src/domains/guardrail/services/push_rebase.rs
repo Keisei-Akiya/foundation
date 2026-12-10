@@ -36,7 +36,6 @@ fn measure(git: &Git, name: &str, head: &str, default: Option<&str>) -> Option<C
     })
 }
 
-/// Picks the remote branch that HEAD diverged from most recently.
 fn find_base(git: &Git, branch: &str, default: Option<&str>) -> Option<String> {
     let own = format!("{REMOTE}/{branch}");
     let head = git.run(&["rev-parse", "HEAD"]).ok()?;
@@ -55,7 +54,6 @@ fn find_base(git: &Git, branch: &str, default: Option<&str>) -> Option<String> {
     pick_base(candidates)
 }
 
-/// `Err` carries a decision that ends the flow early.
 type Early<T> = Result<T, Decision>;
 
 fn current_branch(git: &Git) -> Early<String> {
@@ -137,7 +135,6 @@ struct Request<'a> {
     workdir: &'a str,
 }
 
-/// `None` when the payload is not a terminal call of the default profile.
 fn parse_request(payload: &HookPayload) -> Option<Request<'_>> {
     let other_profile = match &payload.profile {
         Some(Profile::Name(name)) => name != "default",
@@ -177,7 +174,6 @@ fn decide(payload: &HookPayload) -> Decision {
     }
 }
 
-/// Prints the decision using the hook's stable JSON protocol.
 pub fn run(payload: &HookPayload) {
     match decide(payload) {
         Decision::Allow => println!("{{}}"),

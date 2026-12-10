@@ -2,7 +2,6 @@ use crate::domains::guardrail::core::worktrunk::{evaluate, input_failure, Decisi
 use crate::shared::schemes::{block, HookPayload, Profile};
 use crate::shared::stdout::emit;
 
-/// 既定プロファイルの terminal 呼び出しだけを対象にする。
 fn decide(payload: &HookPayload) -> Decision {
     let other_profile = match &payload.profile {
         Some(Profile::Name(name)) => name != "default",
@@ -18,7 +17,6 @@ fn decide(payload: &HookPayload) -> Decision {
     }
 }
 
-/// Prints the policy decision using the hook's stable JSON protocol.
 pub fn run(payload: &HookPayload) {
     match decide(payload) {
         Decision::Allow => println!("{{}}"),

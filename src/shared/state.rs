@@ -4,7 +4,6 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Component, Path, PathBuf};
 
-/// Shared, per-plugin state store rooted at `$HERMES_HOME/plugin-data/foundation`.
 #[derive(Debug, Clone)]
 pub struct StateStore {
     root: PathBuf,
@@ -18,7 +17,6 @@ impl StateStore {
         Ok(Self { root })
     }
 
-    /// Resolve the configured home without falling back to the user's real home.
     pub fn from_env() -> io::Result<Self> {
         Self::from_home_env(std::env::var_os("HERMES_HOME"))
     }
@@ -39,9 +37,6 @@ impl StateStore {
         Ok(self.root.join(format!("{name}.jsonl")))
     }
 
-    /// Append one serialized record while holding an exclusive lock on its JSONL file.
-    /// Cooperating writers cannot interleave records, and readers take a shared lock to
-    /// observe only complete records. A trailing partial/corrupt line is ignored by `read`.
     pub fn append<T: Serialize + ?Sized>(&self, name: &str, record: &T) -> io::Result<()> {
         let mut line = serde_json::to_vec(record).map_err(io::Error::other)?;
         line.push(b'\n');
@@ -64,7 +59,6 @@ impl StateStore {
         result.and(unlock_result)
     }
 
-    /// Read valid JSONL records in order, skipping malformed lines.
     pub fn read<T: DeserializeOwned>(&self, name: &str) -> io::Result<Vec<T>> {
         let path = self.file_path(name)?;
         let file = match File::open(path) {
@@ -83,7 +77,6 @@ impl StateStore {
         Ok(records)
     }
 
-    /// Disabled marker always takes precedence; otherwise explicit opt-in overrides default.
     pub fn is_opted_in(&self, name: &str, default: bool) -> io::Result<bool> {
         validate_name(name)?;
         if is_disabled_at(&self.root, name) {
@@ -120,7 +113,6 @@ pub fn validate_session_id(session_id: &str) -> io::Result<()> {
     Ok(())
 }
 
-/// Validate an untrusted relative path before joining it beneath the state root.
 pub fn validate_state_path(path: &Path) -> io::Result<()> {
     if path.as_os_str().is_empty()
         || path.components().any(|component| {

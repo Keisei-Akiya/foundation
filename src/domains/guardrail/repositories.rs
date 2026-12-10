@@ -8,7 +8,6 @@ const GATEGUARD: &str = "gateguard";
 const MAX_RULES: usize = 64;
 const MAX_RULE_BYTES: u64 = 16_384;
 
-/// `<cwd>/.claude/hookify.*.local.md` を名前順に読む。シンボリックリンクと大きなファイルは無視する。
 pub fn load_rules(cwd: &Path) -> Vec<LoadedRule> {
     let dir = cwd.join(".claude");
     if dir.is_symlink() || !dir.is_dir() {
@@ -62,7 +61,6 @@ pub fn gateguard_mark(store: &StateStore, record: &GateguardRecord) -> std::io::
     store.append(GATEGUARD, record)
 }
 
-/// ファイルが存在し、ハードリンクで複数名を持つか。
 pub fn is_hard_linked(path: &Path) -> bool {
     #[cfg(unix)]
     {

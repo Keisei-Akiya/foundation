@@ -1,6 +1,3 @@
-//! `foundation decide`: TypeSafe Jev, Foundry Microsoft-Decision, and OpenAI Decisions APIs.
-//! 認証情報は環境変数（Microsoft は `az` も）からのみ読み、標準出力・標準エラーには出さない。
-
 use crate::domains::judgment::clients::{az_entra_token, send};
 use crate::domains::judgment::core::{
     build_openai, build_typesafe, checked_https_base, checked_openai_base, checked_typesafe_base,
@@ -67,7 +64,6 @@ pub fn run(args: &[String]) -> i32 {
     }
 }
 
-/// Send a generic decision spec using the configured provider and normalize OpenAI answers.
 pub fn communicate(spec: &Spec, timeout: u64) -> Result<(String, Value), String> {
     validate_spec(spec)?;
     let provider = resolve_provider(None, env_without_dotenv(PROVIDER_ENV).as_deref())?;
@@ -131,7 +127,6 @@ fn target_openai(spec: &Spec, model: &str, dry_run: bool, codex: bool) -> Result
     })
 }
 
-/// Foundry の Microsoft-Decision。本文は Jev と同形で、URL と Entra ID の Bearer だけが違う。
 fn target_microsoft(spec: &Spec, model: &str, dry_run: bool) -> Result<Target, String> {
     let body = build_typesafe(spec, model);
     let endpoint = env("MS_DECISION_ENDPOINT").ok_or("MS_DECISION_ENDPOINT is not set")?;
@@ -148,7 +143,6 @@ fn target_microsoft(spec: &Spec, model: &str, dry_run: bool) -> Result<Target, S
     })
 }
 
-/// AZURE_ENTRA_TOKEN があればそれを使い、無ければ `az` で取る。
 fn entra_token() -> Result<String, String> {
     match env("AZURE_ENTRA_TOKEN") {
         Some(token) => Ok(token),

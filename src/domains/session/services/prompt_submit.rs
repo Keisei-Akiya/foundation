@@ -1,4 +1,3 @@
-//! Hermes pre-LLM prompt rules and first-turn session context restoration.
 use crate::domains::guardrail::services::hookify_prompt;
 use crate::domains::session::schemes::SummaryRecord;
 use crate::shared::schemes::{block, ContextReply, HookPayload};

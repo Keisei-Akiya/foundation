@@ -1,4 +1,3 @@
-//! フック間で受け渡す「次の LLM 呼び出しに差し込む文脈」の待ち行列。
 use crate::shared::schemes::{ContextCursor, PendingContext};
 use crate::shared::state::StateStore;
 
@@ -19,7 +18,6 @@ pub fn queue(store: &StateStore, session_id: &str, message: &str) {
     }
 }
 
-/// 未配信の文脈を連結して返し、配信済み位置を記録する。
 pub fn drain(store: &StateStore, session_id: &str) -> Option<String> {
     if session_id.is_empty() {
         return None;

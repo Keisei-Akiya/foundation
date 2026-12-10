@@ -5,8 +5,6 @@ use crate::domains::session::repositories::{append_marker, has_file};
 use crate::domains::session::schemes::MarkerRecord;
 use crate::shared::schemes::HookPayload;
 
-/// Hermes `on_session_start`/`on_session_finalize` side effects that do not
-/// depend on Claude Code's hook-stdout protocol.
 pub fn run(payload: &HookPayload) {
     match payload.hook_event_name.as_deref() {
         Some("on_session_start") => {
@@ -31,10 +29,6 @@ fn session_start(payload: &HookPayload) {
             serde_json::json!({"manager": manager, "lockfile": lockfile})
         );
     }
-    // Hermes builds the system prompt before `on_session_start` and ignores
-    // observer return values. ECC's restored-context injection therefore has
-    // no equivalent at this boundary; this callback intentionally only reports
-    // detection and does not pretend to inject context.
 }
 
 fn marker(payload: &HookPayload, event: &str) {

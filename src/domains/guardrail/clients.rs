@@ -1,7 +1,6 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-/// 指定ディレクトリで `git` を実行する。
 pub struct Git {
     pub dir: PathBuf,
 }

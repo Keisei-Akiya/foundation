@@ -1,4 +1,3 @@
-//! Opt-in desktop notifications on macOS and WSL; Linux is intentionally a no-op.
 use crate::domains::notify::clients::spawn;
 use crate::domains::notify::core::command_for;
 use crate::domains::notify::repositories::{enabled, is_wsl};

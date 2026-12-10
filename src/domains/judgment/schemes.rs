@@ -18,8 +18,6 @@ pub struct Options {
     pub timeout: u64,
 }
 
-// ---- 共通 spec ----
-
 #[derive(Serialize)]
 #[serde(untagged)]
 pub enum Input {
@@ -62,8 +60,6 @@ pub struct Spec {
     pub input: Input,
     pub questions: Vec<Question>,
 }
-
-// ---- 送信リクエスト（キーは従来出力と同じ辞書順に並べる） ----
 
 #[derive(Serialize)]
 pub struct DryRun<'a> {
@@ -154,8 +150,6 @@ pub enum TypeSafeCriteria {
     Score(Vec<String>),
 }
 
-// ---- OpenAI レスポンス ----
-
 #[derive(Deserialize)]
 pub struct RawAnswer {
     pub name: Option<String>,
@@ -213,8 +207,6 @@ pub enum NormalizedAnswer {
         probabilities: BTreeMap<String, Number>,
     },
 }
-
-// ---- Codex の認証ファイル ----
 
 #[derive(Deserialize)]
 pub struct CodexAuth {

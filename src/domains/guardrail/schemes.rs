@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-/// `.claude/hookify.*.local.md` の frontmatter。
 #[derive(Debug, Default, PartialEq)]
 pub struct Rule {
     pub action: Option<String>,
@@ -22,14 +21,12 @@ impl Rule {
     }
 }
 
-/// 読み込み済みのルールファイル。
 pub struct LoadedRule {
     pub body: String,
     pub file_name: Option<String>,
     pub rule: Rule,
 }
 
-/// 状態ファイル `gateguard` の一行。
 #[derive(Debug, Serialize, Deserialize)]
 pub struct GateguardRecord {
     #[serde(default)]

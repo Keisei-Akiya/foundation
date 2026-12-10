@@ -35,7 +35,6 @@ struct Fixture {
     other: PathBuf,
 }
 
-/// origin (bare) with main, plus `work` and `other` clones.
 fn fixture(name: &str) -> Fixture {
     let root = common::home("push-rebase", name);
     let origin = root.join("origin.git");

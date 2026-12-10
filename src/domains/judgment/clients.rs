@@ -17,7 +17,6 @@ pub fn send(t: &Target, timeout: u64) -> Result<String, String> {
         .header("Accept", "application/json")
         .header(t.auth_header.0, &t.auth_header.1)
         .send(body)
-        // 接続エラー文言に認証情報は含まれないが、念のため URL もヘッダも出さない。
         .map_err(|e| format!("request failed: {}", scrub(&e.to_string(), t)))?;
     let status = resp.status().as_u16();
     let text = resp
@@ -40,7 +39,6 @@ fn scrub(text: &str, t: &Target) -> String {
     }
 }
 
-/// `az` でトークンを取る（トークンは約1時間で切れる）。
 pub fn az_entra_token() -> Result<String, String> {
     let out = std::process::Command::new("az")
         .args([

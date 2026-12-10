@@ -92,8 +92,6 @@ pub fn run(payload: &HookPayload) {
         return;
     };
     for event in &events {
-        // Hermes captures and discards hook subprocess stderr. Persist the
-        // already-sanitized event so opt-in governance output is inspectable.
         let _ = store.append("governance-capture", event);
     }
 }

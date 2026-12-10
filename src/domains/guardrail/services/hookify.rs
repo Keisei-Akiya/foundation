@@ -17,7 +17,6 @@ const FILE_TOOLS: &[&str] = &[
     "MultiEdit",
 ];
 
-/// ルールの `event` に応じて、パターンを当てる対象文字列を選ぶ。
 fn targets<'a>(event: &str, tool: &str, args: &'a ToolInput) -> Option<Vec<&'a str>> {
     if event == "bash" && BASH_TOOLS.contains(&tool) {
         return Some(vec![args.command.as_deref().unwrap_or("")]);

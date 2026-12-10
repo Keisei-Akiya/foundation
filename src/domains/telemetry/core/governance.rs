@@ -43,7 +43,6 @@ const DANGEROUS: &[&str] = &[
     "delete\\s+from\\s+\\w+\\s*(;|$)",
 ];
 
-/// 承認が要りそうな破壊的コマンドのパターンのうち、一致したもの。
 pub fn dangerous_patterns(command: &str) -> Vec<&'static str> {
     let lower = command.to_ascii_lowercase();
     DANGEROUS

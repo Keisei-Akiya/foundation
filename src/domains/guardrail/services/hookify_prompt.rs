@@ -1,4 +1,3 @@
-//! Evaluate project-local Hookify prompt rules for Hermes pre-LLM calls.
 use std::fs;
 use std::path::Path;
 
@@ -106,7 +105,6 @@ fn parse_rule(path: &Path) -> Option<Rule> {
     })
 }
 
-/// Return user-facing context and an optional blocking message for a prompt.
 pub fn evaluate(cwd: &str, prompt: &str) -> (Vec<String>, Option<String>) {
     if prompt.is_empty() || prompt.len() > MAX_PROMPT_BYTES {
         return (Vec::new(), None);

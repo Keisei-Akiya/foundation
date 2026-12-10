@@ -2,7 +2,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::shared::schemes::lenient;
 
-/// 要約の保存・復元に使う状態ファイルの一行（`compact-summary` と `session-summary` 共通）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SummaryRecord {
     #[serde(default, deserialize_with = "lenient")]
@@ -15,7 +14,6 @@ pub struct SummaryRecord {
         skip_serializing_if = "Option::is_none"
     )]
     pub summary: Option<String>,
-    /// 旧形式の要約欄。読み取り専用。
     #[serde(default, deserialize_with = "lenient", skip_serializing)]
     pub context: Option<String>,
 }
@@ -35,7 +33,6 @@ impl SummaryRecord {
     }
 }
 
-/// `session-evaluation` の一行。
 #[derive(Serialize)]
 pub struct EvaluationRecord<'a> {
     pub event: &'static str,
@@ -45,14 +42,12 @@ pub struct EvaluationRecord<'a> {
     pub user_message_count: usize,
 }
 
-/// `suggest-compact-counts` の一行。
 #[derive(Serialize, Deserialize)]
 pub struct CountRecord {
     #[serde(default, deserialize_with = "lenient")]
     pub session_id: Option<String>,
 }
 
-/// `session-markers.jsonl` の一行（書き込み側）。キー順は従来出力に合わせて辞書順。
 #[derive(Serialize)]
 pub struct MarkerRecord<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -69,7 +64,6 @@ pub struct MarkerRecord<'a> {
     pub turn_exit_reason: Option<&'a str>,
 }
 
-/// `session-markers.jsonl` の一行（読み取り側）。
 #[derive(Deserialize)]
 pub struct MarkerEntry {
     #[serde(default, deserialize_with = "lenient")]
@@ -80,7 +74,6 @@ pub struct MarkerEntry {
     pub session_id: Option<String>,
 }
 
-/// `skill-runs.jsonl` の一行。
 #[derive(Serialize)]
 pub struct SkillRun<'a> {
     pub outcome: &'static str,

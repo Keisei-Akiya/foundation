@@ -1,4 +1,3 @@
-//! Persist privacy-minimal per-turn metadata for cross-session state.
 use crate::domains::session::core::session_summary;
 use crate::domains::session::schemes::SummaryRecord;
 use crate::shared::schemes::HookPayload;

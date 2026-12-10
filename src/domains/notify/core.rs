@@ -11,10 +11,9 @@ fn powershell_quote(value: &str) -> String {
     value.replace('\'', "''")
 }
 
-/// Return executable and argv for tests and callers; never invokes the command.
 pub fn command_for(os: &str, is_wsl: bool) -> Option<(String, Vec<String>)> {
     const TITLE: &str = "Claude Code";
-    const BODY: &str = "Task completed"; // Never copy conversation text into notifications.
+    const BODY: &str = "Task completed";
     match os {
         "macos" => Some((
             "osascript".into(),

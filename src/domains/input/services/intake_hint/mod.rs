@@ -1,9 +1,3 @@
-//! `foundation intake-hint`: 入口発話を Jev で分類し、hint か「人間へ戻す」結果を返す（ADR 0003）。
-//!
-//! 結果は参考情報であり、承認や実行の制御には使わない。
-//! 判断できないとき（Jev に届かない、応答が不正、低信頼）は人間へ戻す（fail closed）。
-//! 標準入力: `{"previous_ai_message": <文字列|null>, "user_message": <文字列>}`
-
 mod judge;
 
 use crate::domains::judgment::schemes::{Input, Question, Spec};
@@ -45,7 +39,6 @@ pub(crate) fn run_with(
     }
     let result = match crate::domains::judgment::services::decide::communicate(&spec, timeout) {
         Ok((text, _usage)) => judge(&text),
-        // 本文は出さない。応答が得られなかったという事実だけを返す。
         Err(_) => json!({"route": "human", "reason": "undecidable"}),
     };
     println!("{}", serde_json::to_string_pretty(&result).unwrap());

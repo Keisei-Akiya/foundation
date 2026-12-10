@@ -17,7 +17,6 @@ pub const MIN_SESSION_LENGTH: usize = 10;
 pub const COMPACT_THRESHOLD: u64 = 50;
 const COMPACT_INTERVAL: u64 = 25;
 
-/// スキル呼び出しの結果。
 pub fn skill_outcome(
     status: &str,
     result: Option<&ToolResult>,
@@ -34,7 +33,6 @@ pub fn skill_outcome(
     }
 }
 
-/// スキルの識別子（優先順位順に最初の妥当な値）。
 pub fn skill_id(input: &ToolInput) -> Option<&str> {
     [
         &input.skill_id,
@@ -60,7 +58,6 @@ pub fn skill_version(input: &ToolInput) -> &str {
     .unwrap_or("unknown")
 }
 
-/// 同じセッションの最新レコード。
 pub fn last_record<'a>(records: &'a [SummaryRecord], id: &str) -> Option<&'a SummaryRecord> {
     records
         .iter()
@@ -68,7 +65,6 @@ pub fn last_record<'a>(records: &'a [SummaryRecord], id: &str) -> Option<&'a Sum
         .find(|record| record.session_id.as_deref() == Some(id))
 }
 
-/// ツール呼び出し回数がコンパクト提案の節目か。
 pub fn compact_checkpoint(count: u64) -> Option<String> {
     if count == COMPACT_THRESHOLD {
         Some(format!("[StrategicCompact] {count} tool calls reached - consider /compact if transitioning phases"))
@@ -81,7 +77,6 @@ pub fn compact_checkpoint(count: u64) -> Option<String> {
     }
 }
 
-/// 直前の別セッションが正常終了していなければ通知文を返す。
 pub fn previous_session_notice(records: &[MarkerEntry], current: &str) -> Option<&'static str> {
     let prior = records.iter().rev().find(|record| {
         record
@@ -112,7 +107,6 @@ pub fn previous_session_notice(records: &[MarkerEntry], current: &str) -> Option
     (!finalized).then_some(MARKER_NOTICE)
 }
 
-/// 先頭の package manager を lockfile から判定する。
 pub fn detect_package_manager(
     has_file: impl Fn(&str) -> bool,
 ) -> Option<(&'static str, &'static str)> {

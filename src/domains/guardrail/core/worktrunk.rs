@@ -69,7 +69,6 @@ struct Lexer {
     escaped: bool,
 }
 
-/// Tokenizes the supported shell syntax into words and command separators.
 fn lex(command: &str) -> Result<Vec<Lexeme>, ParseError> {
     let mut state = command.chars().fold(Lexer::default(), step);
     if state.escaped {
@@ -82,7 +81,6 @@ fn lex(command: &str) -> Result<Vec<Lexeme>, ParseError> {
     Ok(state.lexemes)
 }
 
-/// Advances the shell-lite tokenizer by one character.
 fn step(mut state: Lexer, ch: char) -> Lexer {
     if state.comment {
         if ch == '\n' {
@@ -129,7 +127,6 @@ fn step(mut state: Lexer, ch: char) -> Lexer {
     state
 }
 
-/// Emits an active token without emitting empty words.
 fn flush_word(mut state: Lexer) -> Lexer {
     if state.active {
         state
@@ -140,7 +137,6 @@ fn flush_word(mut state: Lexer) -> Lexer {
     state
 }
 
-/// Splits lexer output on separators and drops empty command segments.
 fn segments(command: &str) -> Result<Vec<Vec<String>>, ParseError> {
     let lexemes = lex(command)?;
     let split = lexemes
@@ -178,7 +174,6 @@ impl Reason {
     }
 }
 
-/// Skips environment assignments and supported command wrappers.
 pub(crate) fn skip_prefix(tokens: &[String]) -> usize {
     let assignment_count = tokens.iter().take_while(|token| assignment(token)).count();
     assignment_count + skip_wrappers(&tokens[assignment_count..])
@@ -219,7 +214,6 @@ pub(crate) fn basename(word: &str) -> &str {
         .unwrap_or(word)
 }
 
-/// Returns the command string passed to a supported shell's `-c` option.
 fn shell_dash_c_payload(tokens: &[String], index: usize) -> Option<&str> {
     tokens[index + 1..]
         .iter()
@@ -228,7 +222,6 @@ fn shell_dash_c_payload(tokens: &[String], index: usize) -> Option<&str> {
         .map(String::as_str)
 }
 
-/// Finds the Git subcommand after global Git options.
 pub(crate) fn git_subcommand(args: &[String]) -> Option<(&str, &[String])> {
     let (argument, tail) = args.split_first()?;
     let value = argument.as_str();
@@ -249,7 +242,6 @@ pub(crate) fn git_subcommand(args: &[String]) -> Option<(&str, &[String])> {
     Some((value, tail))
 }
 
-/// Classifies branch-creating or mutating Git commands.
 fn classify_git(subcommand: &str, rest: &[String]) -> Option<Reason> {
     match subcommand {
         "switch"
@@ -309,7 +301,6 @@ fn classify_branch(rest: &[String]) -> Option<Reason> {
         .then_some(Reason::AmbiguousBranch)
 }
 
-/// Inspects a command recursively through shell `-c` payloads, up to depth three.
 fn inspect(tokens: &[String], depth: usize) -> Result<Option<Reason>, ParseError> {
     if depth > 3 {
         return Ok(None);
@@ -352,7 +343,6 @@ pub enum Decision {
     Block(String),
 }
 
-/// Splits a command into simple command segments; `None` when it cannot be parsed.
 pub(crate) fn command_segments(command: &str) -> Option<Vec<Vec<String>>> {
     segments(command).ok()
 }
@@ -361,7 +351,6 @@ pub fn input_failure() -> Decision {
     Decision::Block(INPUT_FAILURE.to_owned())
 }
 
-/// Decides whether a terminal command violates the branch-creation policy.
 pub fn evaluate(command: &str) -> Decision {
     match segments(command).and_then(|parts| {
         parts.iter().try_fold(None, |found, part| {

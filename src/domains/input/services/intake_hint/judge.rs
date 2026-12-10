@@ -1,10 +1,6 @@
-//! Jev の応答から hint か「人間へ戻す」かを決める純粋な判定。ADR 0003 の確定仕様に従う。
-
 use serde_json::{json, Map, Value};
 
-/// この確率以上なら、そのフラグが立つ。
 const FLAG_AT: f64 = 0.5;
-/// 指示（`new_task`、`standing_rule`）がこの帯に入ったら低信頼として人間へ戻す（両端を含む）。
 const LOW: f64 = 0.35;
 const HIGH: f64 = 0.65;
 
@@ -19,8 +15,6 @@ fn human(reason: &str, probabilities: Option<Map<String, Value>>) -> Value {
     }
 }
 
-/// `foundation decide` の応答本文を受け取り、結果を返す。
-/// 判断できない入力（JSON でない、フラグの欠け、範囲外の確率）は `undecidable` とする。
 pub(super) fn judge(response: &str) -> Value {
     let Ok(parsed) = serde_json::from_str::<Value>(response) else {
         return human("undecidable", None);
@@ -50,7 +44,6 @@ pub(super) fn judge(response: &str) -> Value {
         .iter()
         .map(|n| ((*n).to_string(), json!(p(n) >= FLAG_AT)))
         .collect();
-    // 恒久ルールは、同時に `new_task` が立っても優先する。
     let instruction = ["standing_rule", "new_task"]
         .into_iter()
         .find(|n| flags[*n] == json!(true));

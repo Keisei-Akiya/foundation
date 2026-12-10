@@ -1,10 +1,3 @@
-//! Pre-commit helper: auto-formats staged Rust files and checks the staged snapshot.
-//!
-//! Run from the repository root with `cargo run --quiet --locked --bin precommit --`.
-//! Fixes are written to index blobs only. A worktree file is rewritten only when it
-//! matched its index blob before fixing. The real index and worktree change only after
-//! every check passes.
-
 use std::collections::{HashMap, HashSet};
 use std::env;
 use std::ffi::{OsStr, OsString};
@@ -142,7 +135,6 @@ fn precommit() -> Result<(), String> {
     Ok(())
 }
 
-/// Formats staged Rust files in an exported copy of the index and collects changed blobs.
 fn format_staged(
     repo: &Repo,
     paths: &[Bytes],
@@ -189,7 +181,6 @@ fn format_staged(
     Ok(fixes)
 }
 
-/// Runs the project checks against the index as it would be after the fixes.
 fn verify(repo: &Repo, fixes: &[Fix]) -> Result<(), String> {
     let work = TempDir::new("verify")?;
     let candidate = Repo {
@@ -216,8 +207,6 @@ fn verify(repo: &Repo, fixes: &[Fix]) -> Result<(), String> {
     Ok(())
 }
 
-/// Updates the real index, then mirrors fixes into fully staged worktree files.
-/// Returns the number of worktree files mirrored.
 fn apply(repo: &Repo, fixes: &[Fix], unstaged: &HashSet<Bytes>) -> Result<usize, String> {
     let mirrored: Vec<&Fix> = fixes
         .iter()

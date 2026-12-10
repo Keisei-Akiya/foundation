@@ -19,7 +19,6 @@ pub const WEB_EXTENSIONS: &[&str] = &[
 
 pub const MAX_SOURCE_BYTES: u64 = 2_000_000;
 
-/// 編集後のソースに含まれる、品質上の注意点。
 pub fn signals(source: &str) -> Vec<&'static str> {
     let checks: [(&str, &str); 3] = [
         (
@@ -39,7 +38,6 @@ pub fn signals(source: &str) -> Vec<&'static str> {
         .collect()
 }
 
-/// 観測ログに残してよいツール名（英数字・`_`・`-` のみ、64 文字以内）。
 pub fn safe_tool_name(value: &str) -> Option<String> {
     let name = value.trim();
     if name.is_empty()

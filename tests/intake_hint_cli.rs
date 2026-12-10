@@ -1,6 +1,3 @@
-//! `foundation intake-hint` の外から見える振る舞い。Jev はモックサーバで代用する。
-//! 発話は合成の短文だけを使う（実発話は置かない）。
-
 mod common;
 
 use common::{accept, reply};
@@ -27,7 +24,6 @@ fn request(s: &mut TcpStream) -> Value {
     common::request(s).1
 }
 
-/// Jev の応答を返すモックを立てて CLI を 1 回呼ぶ。返り値は (終了コード, stdout, 送られた本文)。
 fn with_jev(status: &'static str, body: String, input: &str) -> (i32, String, Value) {
     let h = home("jev");
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -83,7 +79,6 @@ fn clear_utterance_returns_flags_hint() {
     assert_eq!(v["reply"], "approve");
     assert_eq!(v["instruction"], Value::Null);
     assert_eq!(v["probabilities"]["proposal"], 0.9);
-    // 送った本文: 5 問、入力は前の AI 発言と最後のユーザー発言。
     assert_eq!(sent["model"], "jev-latest");
     assert_eq!(
         sent["state"]["previous_ai_message"],
@@ -105,7 +100,6 @@ fn clear_utterance_returns_flags_hint() {
 
 #[test]
 fn mixed_utterance_returns_combination_of_flags() {
-    // 承認しつつ新しい作業も頼む発話。排他ラベルではなく複数のフラグが立つ。
     let (c, o, _) = with_jev("200 OK", answers(0.95, 0.85, 0.1, 0.05, "approve"), INPUT);
     assert_eq!(c, 0);
     let v = parse(&o);
@@ -165,7 +159,6 @@ fn just_outside_the_band_is_a_hint() {
 
 #[test]
 fn only_instruction_flags_trigger_low_confidence() {
-    // proposal / discuss が帯の中でも経路には影響しない（hint として添えるだけ）。
     let (_, o, _) = with_jev("200 OK", answers(0.5, 0.02, 0.5, 0.02, "none"), INPUT);
     let v = parse(&o);
     assert_eq!(v["route"], "hint");
@@ -225,7 +218,6 @@ fn unknown_reply_choice_becomes_null_without_failing() {
 #[test]
 fn unreachable_jev_and_missing_key_return_human_route() {
     let h = home("down");
-    // 接続できない（誰も待ち受けていないポート）。
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", l.local_addr().unwrap());
     drop(l);
@@ -241,7 +233,6 @@ fn unreachable_jev_and_missing_key_return_human_route() {
     );
     assert_eq!(c, 0, "{e}");
     assert_eq!(parse(&o)["reason"], "undecidable");
-    // API キーが無い。
     let (c, o, _) = run(&[], INPUT, &[], &h);
     assert_eq!(c, 0);
     assert_eq!(parse(&o)["route"], "human");
@@ -292,7 +283,6 @@ fn dry_run_prints_decide_spec_without_network_or_key() {
 
 #[test]
 fn embedded_questions_match_the_measured_spec() {
-    // 計測した質問文（tools/）と、実際に送る質問文がずれていないこと。
     let h = home("drift");
     let (_, o, _) = run(&["--dry-run"], INPUT, &[], &h);
     let sent = parse(&o)["questions"].clone();

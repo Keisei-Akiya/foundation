@@ -13,7 +13,6 @@ fn data_dir() -> Option<PathBuf> {
     Some(Path::new(&home).join("plugin-data/foundation"))
 }
 
-/// 所有者のみ読み書きできる状態ディレクトリを用意する。
 fn private_dir() -> Option<PathBuf> {
     let dir = data_dir()?;
     std::fs::create_dir_all(&dir).ok()?;
@@ -61,7 +60,6 @@ pub fn read_markers() -> Option<Vec<MarkerEntry>> {
     )
 }
 
-/// `compact-summary` 機能が有効（`.enabled` があり `.disabled` が無い）なら HERMES_HOME を返す。
 pub fn enabled_home(store: &str) -> Option<PathBuf> {
     let home = std::env::var_os("HERMES_HOME")?;
     if home.is_empty() {

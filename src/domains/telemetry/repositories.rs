@@ -37,7 +37,6 @@ pub fn append_mcp_failure(store: &StateStore, record: &McpFailure) {
     let _ = store.append(MCP_HEALTH, record);
 }
 
-/// 継続学習のオブザーバが有効か（無効マーカーが無く、設定で `observer.enabled` が真）。
 pub fn observer_enabled(home: &Path) -> bool {
     if home.join("continuous-learning-v2/disabled").exists() {
         return false;
@@ -77,7 +76,6 @@ pub fn append_observation(home: &Path, record: &Observation) {
     }
 }
 
-/// ファイルが上限以下なら中身を読む。
 pub fn read_small_file(path: &Path, limit: u64) -> Option<String> {
     if path.metadata().ok()?.len() > limit {
         return None;

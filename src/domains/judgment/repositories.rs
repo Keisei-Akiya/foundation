@@ -20,7 +20,6 @@ pub fn read_spec(path: &str) -> Result<serde_json::Value, String> {
 }
 
 fn dotenv_values() -> HashMap<String, String> {
-    // Entra トークンは短命なので .env からは読まない。
     const ALLOWED: &[&str] = &[
         "TYPESAFE_API_KEY",
         "TYPESAFE_BASE_URL",

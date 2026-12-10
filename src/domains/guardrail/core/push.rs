@@ -29,7 +29,6 @@ pub struct Push<'a> {
     pub rest: &'a [String],
 }
 
-/// Finds the only `git push` segment. `Err` means push is chained with other commands.
 pub fn find_push(segments: &[Vec<String>]) -> Result<Option<Push<'_>>, ()> {
     let pushes: Vec<Push> = segments
         .iter()
@@ -54,7 +53,6 @@ pub fn find_push(segments: &[Vec<String>]) -> Result<Option<Push<'_>>, ()> {
     }
 }
 
-/// Returns the directory given by the last `git -C <dir>` before the subcommand.
 fn git_dir_option(push: &Push) -> Option<String> {
     let globals = &push.tokens[..push.position];
     let start = globals
@@ -67,7 +65,6 @@ fn git_dir_option(push: &Push) -> Option<String> {
         .next_back()
 }
 
-/// True when the push targets origin and the current branch with no custom refspec or mode.
 pub fn is_plain_push(rest: &[String]) -> bool {
     if rest
         .iter()
@@ -86,7 +83,6 @@ pub fn is_plain_push(rest: &[String]) -> bool {
     }
 }
 
-/// A remote ref that HEAD could be rebased onto. Field order is the ranking order.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Candidate {
     pub ahead: usize,
@@ -98,7 +94,6 @@ pub fn is_candidate_name(name: &str, own: &str) -> bool {
     name != REMOTE && name != "origin/HEAD" && name != own
 }
 
-/// Picks the candidate HEAD diverged from most recently, preferring the default branch on ties.
 pub fn pick_base(candidates: impl IntoIterator<Item = Candidate>) -> Option<String> {
     candidates.into_iter().min().map(|candidate| candidate.name)
 }
@@ -131,7 +126,6 @@ pub fn is_shared_branch(branch: &str, default_branch: Option<&str>) -> bool {
     SHARED_BRANCHES.contains(&branch) || default_branch == Some(branch)
 }
 
-/// `--force-with-lease` pinned to the remote tip we saw, only when that tip is not in our history.
 pub fn lease_flag(branch: &str, diverged_remote_tip: Option<&str>) -> Option<String> {
     diverged_remote_tip.map(|sha| format!("--force-with-lease={branch}:{sha}"))
 }

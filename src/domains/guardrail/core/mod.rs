@@ -107,7 +107,6 @@ fn frontmatter(text: &str) -> Option<(HashMap<String, String>, String)> {
     }
 }
 
-/// frontmatter 付きの Markdown をルールと本文に分ける。
 pub fn parse_rule(text: &str) -> Option<(Rule, String)> {
     let (mut map, body) = frontmatter(text)?;
     let rule = Rule {
@@ -138,7 +137,6 @@ fn edit_paths(items: &Option<Vec<crate::shared::schemes::Lenient<EditItem>>>) ->
         .collect()
 }
 
-/// 設定ファイル保護の対象になり得るパス（`path` 系のキー、続いて `edits`/`operations`）。
 pub fn config_candidates(input: &ToolInput) -> Vec<String> {
     let mut out: Vec<String> = [
         &input.path,
@@ -171,7 +169,6 @@ pub fn base_name(path: &str) -> &str {
         .unwrap_or("")
 }
 
-/// GateGuard が初回編集を確認するパス（空白を除去せず原文のまま、重複排除済み）。
 pub fn gateguard_paths(input: &ToolInput) -> Vec<String> {
     let mut out: Vec<String> = [&input.path, &input.file_path, &input.file_path_camel]
         .into_iter()
@@ -236,7 +233,6 @@ const STRUCTURED_DIRS: &[&str] = &[
     "memory/",
 ];
 
-/// 場当たり的なドキュメント名（構造化ディレクトリ外の NOTES.md など）か。
 pub fn is_ad_hoc_doc(path: &str) -> bool {
     let normalized = path.replace('\\', "/");
     let Some((base, ext)) = normalized.rsplit_once('.') else {

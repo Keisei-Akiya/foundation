@@ -3,7 +3,6 @@ use std::io::{self, Read};
 
 pub const MAX_STDIN: usize = 1_048_576;
 
-/// 標準入力を JSON として読む。上限超過や不正な JSON は `None`。
 pub fn input() -> Option<Value> {
     let mut raw = String::new();
     if io::stdin()

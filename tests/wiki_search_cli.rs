@@ -385,7 +385,6 @@ fn negative_probability_fails_clearly() {
 }
 #[test]
 fn domain_stage_filters_pages_and_keeps_unassigned_pages() {
-    // Domain scoring is an independent Yes/No request before page scoring.
     let root = wiki();
     std::fs::write(root.join("SCHEMA.md"), "## Domain\n| **engineering** | Software and systems | Not cooking |\n| **economics** | Markets and policy | Personal logs |\n").unwrap();
     let mut index = std::fs::read_to_string(root.join("index.md")).unwrap();

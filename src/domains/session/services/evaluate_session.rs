@@ -1,4 +1,3 @@
-//! Mark sessions eligible for pattern review without auto-generating skills.
 use crate::domains::session::core::MIN_SESSION_LENGTH;
 use crate::domains::session::schemes::EvaluationRecord;
 use crate::shared::schemes::HookPayload;

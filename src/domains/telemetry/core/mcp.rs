@@ -1,6 +1,5 @@
 pub const TTL_MS: u64 = 120_000;
 
-/// `mcp__<server>__<tool>` から MCP サーバー名を取り出す。
 pub fn server(tool_name: &str) -> Option<String> {
     let rest = tool_name.strip_prefix("mcp__")?;
     let server = rest.split("__").next()?;

@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::shared::schemes::{lenient, Lenient, RequestId};
 
-/// `cost_tracker` 状態ファイルの一行。`kind` で種別を分ける。
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum CostRow {
@@ -12,7 +11,6 @@ pub enum CostRow {
     SessionTotal(SessionTotal),
 }
 
-/// 1 回の API 呼び出しの利用量。
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ApiUsage {
     #[serde(default, deserialize_with = "lenient")]
@@ -31,7 +29,6 @@ pub struct ApiUsage {
     pub session_id: Option<String>,
 }
 
-/// セッションごとの累計。読み取り時は欠けた項目を報告するため Option で受ける。
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct SessionTotal {
     #[serde(
@@ -96,7 +93,6 @@ pub struct SessionTotal {
     pub session_id: Option<String>,
 }
 
-/// `model-pricing.json` の 1 モデル分。単価は 100 万トークンあたり USD。
 #[derive(Debug, Default, Deserialize)]
 pub struct ModelPrice {
     #[serde(default, deserialize_with = "lenient")]
@@ -111,7 +107,6 @@ pub struct ModelPrice {
 
 pub type PriceTable = HashMap<String, Lenient<ModelPrice>>;
 
-/// `mcp-health` 状態ファイルの一行。
 #[derive(Debug, Serialize, Deserialize)]
 pub struct McpFailure {
     #[serde(default, deserialize_with = "lenient")]
@@ -120,14 +115,12 @@ pub struct McpFailure {
     pub server: Option<String>,
 }
 
-/// `continuous-learning-observations.jsonl` の一行。
 #[derive(Serialize)]
 pub struct Observation {
     pub event: &'static str,
     pub tool_name: String,
 }
 
-/// 継続学習設定 `config.json` のうち参照する部分。
 #[derive(Default, Deserialize)]
 pub struct ObserverConfig {
     #[serde(default, deserialize_with = "lenient")]
@@ -140,7 +133,6 @@ pub struct ObserverSection {
     pub enabled: Option<bool>,
 }
 
-/// ガバナンス監査イベント。キー順は従来出力（辞書順）。
 #[derive(Serialize)]
 pub struct GovernanceEvent<'a> {
     #[serde(rename = "eventType")]

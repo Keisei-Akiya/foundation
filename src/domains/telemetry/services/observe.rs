@@ -6,7 +6,6 @@ use crate::domains::telemetry::schemes::Observation;
 use crate::shared::schemes::HookPayload;
 
 pub fn run(payload: &HookPayload) {
-    // Match the upstream observer's explicit observer.enabled gate and disabled marker.
     let Some(home) = std::env::var_os("HERMES_HOME").map(PathBuf::from) else {
         return;
     };

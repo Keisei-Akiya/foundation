@@ -1,12 +1,7 @@
-//! Hook ペイロードと、複数ドメインが共有する入出力の型。
-//!
-//! Hermes は型の揺れたペイロードも送り得るため、各フィールドは寛容に読む。
-//! 型が合わないフィールドは「無い」ものとして扱い、フックは失敗しない。
 use serde::de::{DeserializeOwned, Deserializer};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// 型が合わない値を `None` に落とす読み取り用ラッパ。
 #[derive(Debug, Serialize)]
 #[serde(transparent)]
 pub struct Lenient<T>(pub Option<T>);
@@ -26,13 +21,11 @@ where
     Ok(Option::<Lenient<T>>::deserialize(d)?.and_then(|l| l.0))
 }
 
-/// `null` と空文字以外なら真。エラー欄の有無判定に使う。
 fn present<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
     let value = Value::deserialize(d)?;
     Ok(!value.is_null() && value != "")
 }
 
-/// 編集系ツールの `edits` / `operations` の一要素。
 #[derive(Debug, Default, Deserialize)]
 pub struct EditItem {
     #[serde(default, deserialize_with = "lenient")]
@@ -43,7 +36,6 @@ pub struct EditItem {
     pub file_path_camel: Option<String>,
 }
 
-/// `tool_input` または `args`。ツール共通で参照される項目だけを持つ。
 #[derive(Debug, Default, Deserialize)]
 pub struct ToolInput {
     #[serde(default, deserialize_with = "lenient")]
@@ -98,7 +90,6 @@ pub struct Todo {
     pub content: Option<String>,
 }
 
-/// `conversation_history` の一要素。
 #[derive(Debug, Default, Deserialize)]
 pub struct Message {
     #[serde(default, deserialize_with = "lenient")]
@@ -115,7 +106,6 @@ pub struct Message {
     pub todo_list: Option<Vec<Lenient<Todo>>>,
 }
 
-/// API 利用量。プロバイダごとに名前が違うため全て別項目で受ける。
 #[derive(Debug, Default, Deserialize)]
 pub struct Usage {
     #[serde(default, deserialize_with = "lenient")]
@@ -140,7 +130,6 @@ pub struct ToolResult {
     pub failed: bool,
 }
 
-/// 実行プロファイル名。文字列以外が入っていても「別プロファイル」と区別できるようにする。
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
 pub enum Profile {
@@ -155,7 +144,6 @@ pub enum RequestId {
     Number(serde_json::Number),
 }
 
-/// Hermes フックが標準入力で受け取るペイロード全体。
 #[derive(Debug, Default, Deserialize)]
 pub struct HookPayload {
     #[serde(default, deserialize_with = "lenient")]
@@ -214,10 +202,8 @@ pub struct HookPayload {
     pub interrupted: Option<bool>,
     #[serde(default, deserialize_with = "lenient")]
     pub turn_exit_reason: Option<String>,
-    /// ペイロードがオブジェクトでないときの JSON 型名（Python 表記）。
     #[serde(skip)]
     pub non_object: Option<&'static str>,
-    /// `tool_input` の生 JSON。型付けできない任意内容を走査する用途専用。
     #[serde(skip)]
     pub tool_input_json: String,
 }
@@ -232,7 +218,6 @@ impl HookPayload {
         payload
     }
 
-    /// `tool_input` を優先し、無ければ `args`。
     pub fn input(&self) -> Option<&ToolInput> {
         self.tool_input.as_ref().or(self.args.as_ref())
     }
@@ -241,7 +226,6 @@ impl HookPayload {
         self.hook_event_name.as_deref().unwrap_or("")
     }
 
-    /// `hook_event_name`、無ければ `event`。
     pub fn event_name_or_event(&self) -> &str {
         self.hook_event_name
             .as_deref()
@@ -271,7 +255,6 @@ fn json_type(value: &Value) -> &'static str {
     }
 }
 
-/// 状態ファイル `pending-context` の一行。
 #[derive(Debug, Serialize, Deserialize)]
 pub struct PendingContext {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -282,7 +265,6 @@ pub struct PendingContext {
     pub session_id: String,
 }
 
-/// 状態ファイル `pending-context-cursor` の一行。
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ContextCursor {
     #[serde(default)]
@@ -291,7 +273,6 @@ pub struct ContextCursor {
     pub session_id: String,
 }
 
-/// Hermes へ返す応答。キー順は従来出力（辞書順）に合わせてある。
 #[derive(Serialize)]
 pub struct ActionReply {
     pub action: &'static str,

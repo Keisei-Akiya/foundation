@@ -32,7 +32,6 @@ fn hermes_home(args: &[String]) -> Result<PathBuf, String> {
         .ok_or_else(|| "HOME is not set; use --hermes-home to specify the Hermes home".to_string())
 }
 
-/// Resolve the latest release tag through the configured GitHub release API endpoint.
 pub fn resolve_latest_tag() -> Result<String, String> {
     let endpoint =
         env::var("FOUNDATION_RELEASE_API_URL").unwrap_or_else(|_| RELEASE_API.to_string());
@@ -89,7 +88,6 @@ fn version_segments(version: &str) -> Result<Vec<u64>, String> {
     Ok(parts)
 }
 
-/// Return true when either installed version is numerically older than the release.
 pub fn update_available(latest: &str, binary: &str, shared: Option<&str>) -> Result<bool, String> {
     let latest = version_segments(latest)?;
     let older = |installed: &str| -> Result<bool, String> {

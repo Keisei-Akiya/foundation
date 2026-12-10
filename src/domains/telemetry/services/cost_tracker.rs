@@ -1,4 +1,3 @@
-//! Aggregate authoritative Hermes usage counts by session without inventing prices.
 use std::collections::BTreeMap;
 
 use crate::domains::telemetry::core::cost::{report_line, session_total, usage_record};
@@ -7,7 +6,6 @@ use crate::domains::telemetry::schemes::{ApiUsage, CostRow, SessionTotal};
 use crate::shared::schemes::HookPayload;
 use crate::shared::state::StateStore;
 
-/// Print the latest per-session totals without exposing prompts or other content.
 pub fn report() {
     let Ok(store) = StateStore::from_env() else {
         println!("No session cost records yet.");

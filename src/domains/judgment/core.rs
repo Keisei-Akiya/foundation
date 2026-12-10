@@ -15,8 +15,6 @@ pub const MS_DEFAULT_MODEL: &str = "Microsoft-Decision-1.1";
 pub const OPENAI_DEFAULT_MODEL: &str = "gpt-6-luna";
 pub const OPENAI_DEFAULT_BASE: &str = "https://api.openai.com";
 
-// ---- 引数 ----
-
 fn parse_provider(value: &str) -> Option<Provider> {
     match value {
         "typesafe" => Some(Provider::TypeSafe),
@@ -27,7 +25,6 @@ fn parse_provider(value: &str) -> Option<Provider> {
     }
 }
 
-/// `explicit` が無ければ環境変数の値、それも無ければ openai-codex。
 pub fn resolve_provider(
     explicit: Option<Provider>,
     env_value: Option<&str>,
@@ -75,7 +72,6 @@ pub fn parse_args(args: &[String], env_provider: Option<&str>) -> Result<Options
         }
     }
     let provider = resolve_provider(provider, env_provider)?;
-    // --model は --provider より前に書けるので、全引数を読んでから検証する。
     match (&provider, model.as_deref()) {
         (Provider::TypeSafe, Some(m)) if m != TYPESAFE_DEFAULT_MODEL => {
             return Err("--model supports only jev-latest for typesafe".into());
@@ -97,8 +93,6 @@ pub fn parse_args(args: &[String], env_provider: Option<&str>) -> Result<Options
     })
 }
 
-// ---- spec の検証 ----
-
 fn str_field(obj: &Map<String, Value>, key: &str, ctx: &str) -> Result<String, String> {
     obj.get(key)
         .and_then(Value::as_str)
@@ -107,10 +101,6 @@ fn str_field(obj: &Map<String, Value>, key: &str, ctx: &str) -> Result<String, S
         .ok_or_else(|| format!("{ctx}: `{key}` must be a non-empty string"))
 }
 
-/// 共通 spec:
-/// { "input": <string|json>, "questions": [
-///   {"name","type":"predicate|choice|score","instructions",
-///    "choices":[{"value","description"}], "levels":[{"label","description"}]} ] }
 pub fn parse_spec(spec: &Value) -> Result<Spec, String> {
     let obj = spec.as_object().ok_or("spec must be a JSON object")?;
     let input = obj.get("input").ok_or("spec: `input` is required")?;
@@ -205,7 +195,6 @@ fn parse_levels(q: &Map<String, Value>, ctx: &str) -> Result<Vec<Level>, String>
         .collect()
 }
 
-/// コードで組み立てた spec にも、CLI から読んだ spec と同じ検査をかける。
 pub fn validate_spec(spec: &Spec) -> Result<(), String> {
     if matches!(&spec.input, Input::Text(s) if s.trim().is_empty()) {
         return Err("spec: `input` must not be empty".into());
@@ -237,8 +226,6 @@ pub fn validate_spec(spec: &Spec) -> Result<(), String> {
     }
     Ok(())
 }
-
-// ---- リクエスト構築 ----
 
 fn kind_tag(kind: &QuestionKind) -> &'static str {
     match kind {
@@ -341,8 +328,6 @@ pub fn build_typesafe(spec: &Spec, model: &str) -> TypeSafeRequest {
         state,
     }
 }
-
-// ---- OpenAI 応答の正規化 ----
 
 pub fn normalize_openai(spec: &Spec, mut response: Value) -> Result<NormalizedResponse, String> {
     let answers = response
@@ -487,9 +472,6 @@ fn normalize_score(
     })
 }
 
-// ---- エンドポイント URL の検査 ----
-
-/// https（または loopback の http）で、資格情報・パス・クエリ・フラグメントを含まない URL だけ通す。
 fn parse_base(endpoint: &str, var: &str) -> Result<url::Url, String> {
     let parsed =
         url::Url::parse(endpoint).map_err(|_| format!("{var} must be a valid absolute URL"))?;
