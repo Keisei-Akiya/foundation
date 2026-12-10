@@ -1,7 +1,19 @@
 use super::wiki::Page;
+use crate::domains::judgment::schemes::{Input, Level, Question, QuestionKind, Spec};
 use crate::domains::judgment::services::decide;
 use serde_json::{json, Value};
 pub const BATCH: usize = 50;
+fn score_levels(labels: &[&str]) -> QuestionKind {
+    QuestionKind::Score {
+        levels: labels
+            .iter()
+            .map(|l| Level {
+                label: l.to_string(),
+                description: None,
+            })
+            .collect(),
+    }
+}
 pub fn select(answer: &Value) -> Result<f64, String> {
     let invalid = |m: &str| format!("invalid Jev response: {m}");
     let p = answer
@@ -61,8 +73,21 @@ pub fn score_domains(
     domains: &[(String, String)],
     timeout: u64,
 ) -> Result<(Vec<DomainProbability>, Value), String> {
-    let questions: Vec<_> = domains.iter().map(|(name, desc)| json!({"name":format!("domain:{name}"),"type":"score","instructions":format!("判定この検索質問がドメインに該当するか。ドメイン: {name}\n説明: {desc}"),"levels":[{"label":"yes"},{"label":"no"}]})).collect();
-    let spec = json!({"input":question,"questions":questions});
+    let questions = domains
+        .iter()
+        .map(|(name, desc)| Question {
+            instructions: format!(
+                "判定この検索質問がドメインに該当するか。ドメイン: {name}
+説明: {desc}"
+            ),
+            name: format!("domain:{name}"),
+            kind: score_levels(&["yes", "no"]),
+        })
+        .collect();
+    let spec = Spec {
+        input: Input::Text(question.to_string()),
+        questions,
+    };
     let (raw, usage) = decide::communicate(&spec, timeout)
         .map_err(|e| format!("foundation decide failed: {e}"))?;
     let result: Value = serde_json::from_str(&raw)
@@ -135,8 +160,23 @@ pub fn score(question: &str, pages: &[Page], timeout: u64) -> Result<(Vec<f64>, 
     let mut all = Vec::new();
     let mut usage = Value::Object(Default::default());
     for batch in pages.chunks(BATCH) {
-        let questions:Vec<_>=batch.iter().map(|p|json!({"name":format!("page:{}",p.path),"type":"score","instructions":format!("このページを選ぶべきか採点する。\nタイトル: {}\n要約: {}",p.title,p.summary),"levels":[{"label":"none"},{"label":"low"},{"label":"high"}]})).collect();
-        let spec = json!({"input":question,"questions":questions});
+        let questions = batch
+            .iter()
+            .map(|p| Question {
+                instructions: format!(
+                    "このページを選ぶべきか採点する。
+タイトル: {}
+要約: {}",
+                    p.title, p.summary
+                ),
+                name: format!("page:{}", p.path),
+                kind: score_levels(&["none", "low", "high"]),
+            })
+            .collect();
+        let spec = Spec {
+            input: Input::Text(question.to_string()),
+            questions,
+        };
         let (raw, batch_usage) = decide::communicate(&spec, timeout)
             .map_err(|e| format!("foundation decide failed: {e}"))?;
         sum_usage(&mut usage, &batch_usage);

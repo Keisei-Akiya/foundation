@@ -6,6 +6,8 @@
 
 mod judge;
 
+use crate::domains::judgment::schemes::{Input, Question, Spec};
+use serde::Serialize;
 use serde_json::{json, Value};
 use std::io::Read;
 
@@ -82,7 +84,13 @@ fn read_input() -> Result<Value, String> {
     serde_json::from_str(&raw).map_err(|e| format!("input is not valid JSON: {e}"))
 }
 
-fn build_spec(input: &Value, questions: &str) -> Result<Value, String> {
+#[derive(Serialize)]
+struct IntakeInput {
+    previous_ai_message: Option<String>,
+    user_message: String,
+}
+
+fn build_spec(input: &Value, questions: &str) -> Result<Spec, String> {
     let obj = input.as_object().ok_or("input must be a JSON object")?;
     let user = obj
         .get("user_message")
@@ -90,14 +98,18 @@ fn build_spec(input: &Value, questions: &str) -> Result<Value, String> {
         .filter(|s| !s.trim().is_empty())
         .ok_or("`user_message` must be a non-empty string")?;
     let previous = match obj.get("previous_ai_message") {
-        None | Some(Value::Null) => Value::Null,
-        Some(Value::String(s)) => Value::String(s.clone()),
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) => Some(s.clone()),
         Some(_) => return Err("`previous_ai_message` must be a string or null".into()),
     };
-    let questions: Value =
+    let questions: Vec<Question> =
         serde_json::from_str(questions).map_err(|e| format!("questions: {e}"))?;
-    Ok(json!({
-        "input": {"previous_ai_message": previous, "user_message": user},
-        "questions": questions,
-    }))
+    let input = IntakeInput {
+        previous_ai_message: previous,
+        user_message: user.to_string(),
+    };
+    Ok(Spec {
+        input: Input::Json(serde_json::to_value(input).map_err(|e| e.to_string())?),
+        questions,
+    })
 }

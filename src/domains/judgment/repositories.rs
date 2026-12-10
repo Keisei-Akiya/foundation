@@ -1,4 +1,25 @@
-fn dotenv_values() -> std::collections::HashMap<String, String> {
+use super::schemes::CodexAuth;
+use std::collections::HashMap;
+use std::io::Read;
+use std::path::PathBuf;
+
+const MAX_SPEC: u64 = 4 * 1024 * 1024;
+
+pub fn read_spec(path: &str) -> Result<serde_json::Value, String> {
+    let mut raw = String::new();
+    let result = if path == "-" {
+        std::io::stdin().take(MAX_SPEC + 1).read_to_string(&mut raw)
+    } else {
+        std::fs::File::open(path).and_then(|f| f.take(MAX_SPEC + 1).read_to_string(&mut raw))
+    };
+    result.map_err(|e| format!("cannot read spec: {e}"))?;
+    if raw.len() as u64 > MAX_SPEC {
+        return Err("spec is too large".into());
+    }
+    serde_json::from_str(&raw).map_err(|e| format!("spec is not valid JSON: {e}"))
+}
+
+fn dotenv_values() -> HashMap<String, String> {
     // Entra トークンは短命なので .env からは読まない。
     const ALLOWED: &[&str] = &[
         "TYPESAFE_API_KEY",
@@ -6,10 +27,10 @@ fn dotenv_values() -> std::collections::HashMap<String, String> {
         "MS_DECISION_ENDPOINT",
     ];
     let home = env_without_dotenv("HERMES_HOME")
-        .map(std::path::PathBuf::from)
+        .map(PathBuf::from)
         .or_else(|| {
             std::env::var_os("HOME")
-                .map(std::path::PathBuf::from)
+                .map(PathBuf::from)
                 .map(|p| p.join(".hermes"))
         })
         .or_else(|| std::env::home_dir().map(|p| p.join(".hermes")));
@@ -19,7 +40,7 @@ fn dotenv_values() -> std::collections::HashMap<String, String> {
     let Ok(text) = std::fs::read_to_string(path) else {
         return Default::default();
     };
-    let mut values = std::collections::HashMap::new();
+    let mut values = HashMap::new();
     for line in text.lines() {
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') {
@@ -81,18 +102,18 @@ fn dotenv_value(raw: &str) -> Option<String> {
     )
 }
 
-pub(super) fn env_without_dotenv(name: &str) -> Option<String> {
+pub fn env_without_dotenv(name: &str) -> Option<String> {
     std::env::var(name)
         .ok()
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
 }
 
-pub(super) fn env(name: &str) -> Option<String> {
+pub fn env(name: &str) -> Option<String> {
     env_without_dotenv(name).or_else(|| dotenv_values().remove(name))
 }
 
-pub(super) fn auth_env(names: &[&str]) -> Option<(String, String)> {
+pub fn auth_env(names: &[&str]) -> Option<(String, String)> {
     for name in names {
         if let Some(value) = env_without_dotenv(name) {
             return Some(((*name).to_string(), value));
@@ -105,4 +126,34 @@ pub(super) fn auth_env(names: &[&str]) -> Option<(String, String)> {
             .cloned()
             .map(|value| ((*name).to_string(), value))
     })
+}
+
+pub fn openai_api_key(dry_run: bool) -> Result<String, String> {
+    std::env::var("OPENAI_API_KEY_DECISIONS")
+        .ok()
+        .map(|key| key.trim().to_string())
+        .filter(|key| !key.is_empty())
+        .or_else(|| dry_run.then(String::new))
+        .ok_or_else(|| "OPENAI_API_KEY_DECISIONS is not set".into())
+}
+
+fn codex_auth_path() -> Option<PathBuf> {
+    std::env::var_os("CODEX_HOME")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .map(|home| home.join(".codex"))
+        })
+        .map(|home| home.join("auth.json"))
+}
+
+pub fn codex_token() -> Result<String, String> {
+    codex_auth_path()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .and_then(|contents| serde_json::from_str::<CodexAuth>(&contents).ok())
+        .and_then(|auth| auth.tokens)
+        .and_then(|tokens| tokens.access_token)
+        .filter(|token| !token.trim().is_empty())
+        .ok_or_else(|| "Codex sign-in not found (run `codex login`)".into())
 }
