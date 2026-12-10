@@ -1,42 +1,25 @@
-use regex::Regex;
-use serde_json::Value;
 use std::path::{Path, PathBuf};
 
-pub fn post_observer(payload: &Value) {
-    let Some(p) = payload.as_object() else {
-        return;
-    };
-    if p.get("hook_event_name").and_then(Value::as_str) != Some("post_tool_call") {
-        return;
-    }
-    let tool = p.get("tool_name").and_then(Value::as_str).unwrap_or("");
-    if ![
-        "write_file",
-        "patch",
-        "edit",
-        "edit_file",
-        "write",
-        "apply_patch",
-        "str_replace_editor",
-        "Edit",
-        "Write",
-        "MultiEdit",
-    ]
-    .contains(&tool)
+use crate::domains::telemetry::core::observation::{
+    signals, EDIT_TOOLS, MAX_SOURCE_BYTES, WEB_EXTENSIONS,
+};
+use crate::domains::telemetry::repositories::read_small_file;
+use crate::shared::schemes::HookPayload;
+
+pub fn post_observer(payload: &HookPayload) {
+    if payload.non_object.is_some()
+        || payload.hook_event_name.as_deref() != Some("post_tool_call")
+        || !EDIT_TOOLS.contains(&payload.tool_name.as_deref().unwrap_or(""))
     {
         return;
     }
-    let Some(args) = p.get("tool_input").and_then(Value::as_object) else {
+    let Some(args) = payload.tool_input.as_ref() else {
         return;
     };
-    let Some(raw) = args
-        .get("file_path")
-        .or_else(|| args.get("path"))
-        .and_then(Value::as_str)
-    else {
+    let Some(raw) = args.file_path.as_deref().or(args.path.as_deref()) else {
         return;
     };
-    let cwd = p.get("cwd").and_then(Value::as_str).unwrap_or(".");
+    let cwd = payload.cwd.as_deref().unwrap_or(".");
     let path = if Path::new(raw).is_absolute() {
         PathBuf::from(raw)
     } else {
@@ -47,45 +30,17 @@ pub fn post_observer(payload: &Value) {
         .and_then(|s| s.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    if ![
-        "js", "jsx", "ts", "tsx", "astro", "css", "html", "scss", "svelte", "vue",
-    ]
-    .contains(&ext.as_str())
-    {
+    if !WEB_EXTENSIONS.contains(&ext.as_str()) {
         return;
     }
-    let Ok(meta) = path.metadata() else {
+    let Some(source) = read_small_file(&path, MAX_SOURCE_BYTES) else {
         return;
     };
-    if meta.len() > 2_000_000 {
-        return;
-    }
-    let Ok(source) = std::fs::read_to_string(&path) else {
-        return;
-    };
-    let mut signals = Vec::new();
-    if Regex::new(r"\bconsole\s*\.\s*(?:log|debug|info)\s*\(")
-        .unwrap()
-        .is_match(&source)
-    {
-        signals.push("console logging");
-    }
-    if Regex::new(r"(?i)#(?:000|fff)(?:fff)?\b")
-        .unwrap()
-        .is_match(&source)
-    {
-        signals.push("literal black/white color");
-    }
-    if Regex::new(r"(?i)\b(?:Arial|Helvetica|sans-serif)\b")
-        .unwrap()
-        .is_match(&source)
-    {
-        signals.push("generic font family");
-    }
-    if !signals.is_empty() {
+    let found = signals(&source);
+    if !found.is_empty() {
         eprintln!(
             "Post-edit warning: {} in {}",
-            signals.join(", "),
+            found.join(", "),
             path.display()
         );
     }

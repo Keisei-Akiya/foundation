@@ -1,4 +1,5 @@
-use serde_json::{json, Value};
+use crate::shared::schemes::{proceed, HookPayload};
+use crate::shared::stdout::emit;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -29,12 +30,9 @@ fn execute(bin: &Path, args: &[&str], cwd: &Path) -> Option<String> {
         )
     }
 }
-pub fn run(payload: &Value) {
-    let Some(obj) = payload.as_object() else {
-        return;
-    };
-    let root = Path::new(obj.get("cwd").and_then(Value::as_str).unwrap_or(""));
-    let Some(paths) = obj.get("changed_paths").and_then(Value::as_array) else {
+pub fn run(payload: &HookPayload) {
+    let root = Path::new(payload.cwd.as_deref().unwrap_or(""));
+    let Some(paths) = payload.changed_paths.as_ref() else {
         return;
     };
     if !root.is_dir() {
@@ -42,7 +40,7 @@ pub fn run(payload: &Value) {
     }
     let files: Vec<String> = paths
         .iter()
-        .filter_map(Value::as_str)
+        .filter_map(|v| v.0.as_deref())
         .filter(|s| {
             let p = Path::new(s);
             !p.is_absolute()
@@ -87,9 +85,6 @@ pub fn run(payload: &Value) {
         }
     }
     if !issues.is_empty() {
-        println!(
-            "{}",
-            json!({"action":"continue", "message":issues.join("\n")})
-        );
+        emit(&proceed(issues.join("\n")));
     }
 }

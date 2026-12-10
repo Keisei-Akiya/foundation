@@ -1,8 +1,8 @@
 //! Detached `post_tool_call` worker; only routes existing opt-in equivalents.
-use serde_json::Value;
+use crate::shared::schemes::HookPayload;
 
-pub fn run(payload: &Value) {
-    if payload.get("hook_event_name").and_then(Value::as_str) != Some("post_tool_call") {
+pub fn run(payload: &HookPayload) {
+    if payload.hook_event_name.as_deref() != Some("post_tool_call") {
         return;
     }
 

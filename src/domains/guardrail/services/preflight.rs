@@ -1,32 +1,27 @@
 use regex::Regex;
-use serde_json::{json, Value};
 
-pub fn preflight(payload: &Value) {
-    let Some(p) = payload.as_object() else {
+use crate::shared::schemes::{block, HookPayload};
+use crate::shared::stdout::emit;
+
+const SHELLS: &[&str] = &[
+    "terminal",
+    "bash",
+    "Bash",
+    "powershell",
+    "PowerShell",
+    "powershell_tool",
+    "pwsh",
+];
+
+pub fn preflight(payload: &HookPayload) {
+    let Some(name) = payload.tool_name.as_deref() else {
         return;
     };
-    let Some(name) = p.get("tool_name").and_then(Value::as_str) else {
+    let Some(args) = payload.input() else {
         return;
     };
-    let args = p
-        .get("tool_input")
-        .or_else(|| p.get("args"))
-        .and_then(Value::as_object);
-    let Some(args) = args else {
-        return;
-    };
-    let command = if [
-        "terminal",
-        "bash",
-        "Bash",
-        "powershell",
-        "PowerShell",
-        "powershell_tool",
-        "pwsh",
-    ]
-    .contains(&name)
-    {
-        args.get("command").and_then(Value::as_str).unwrap_or("")
+    let command = if SHELLS.contains(&name) {
+        args.command.as_deref().unwrap_or("")
     } else {
         ""
     };
@@ -34,19 +29,13 @@ pub fn preflight(payload: &Value) {
         .unwrap()
         .is_match(command)
     {
-        println!(
-            "{}",
-            json!({"action":"block","message":"Preflight block: detected literal git commit --no-verify; shell syntax and git hook-redirect variants are not covered."})
-        );
+        emit(&block("Preflight block: detected literal git commit --no-verify; shell syntax and git hook-redirect variants are not covered."));
         return;
     }
     if ["powershell", "powershell_tool", "pwsh"].contains(&name.to_ascii_lowercase().as_str()) {
         let destructive = Regex::new(r"(?i)\b(Remove-Item|Clear-Content|Stop-Process|Format-Volume|Remove-Partition)\b|\b(?:Remove-Item|del|erase)\b[^\n]*-Recurse[^\n]*-Force").unwrap();
         if destructive.is_match(command) {
-            println!(
-                "{}",
-                json!({"action":"block","message":"Potentially destructive PowerShell operation; review target and rollback before retrying."})
-            );
+            emit(&block("Potentially destructive PowerShell operation; review target and rollback before retrying."));
         }
     }
 }

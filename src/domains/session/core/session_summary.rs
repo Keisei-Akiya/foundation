@@ -1,4 +1,4 @@
-use serde_json::Value;
+use crate::shared::schemes::{Lenient, Message, Todo};
 
 const MAX_SUMMARY_BYTES: usize = 512;
 
@@ -9,14 +9,15 @@ struct TodoCounts {
     total: usize,
 }
 
-fn purpose(history: &[Value]) -> &'static str {
+fn is_user(message: &Message) -> bool {
+    message.role.as_deref() == Some("user") || message.kind.as_deref() == Some("user")
+}
+
+fn purpose(history: &[&Message]) -> &'static str {
     let user_text = history
         .iter()
-        .filter(|item| {
-            item.get("role").and_then(Value::as_str) == Some("user")
-                || item.get("type").and_then(Value::as_str) == Some("user")
-        })
-        .filter_map(|item| item.get("content").and_then(Value::as_str))
+        .filter(|message| is_user(message))
+        .filter_map(|message| message.content.as_deref())
         .map(str::to_ascii_lowercase)
         .collect::<Vec<_>>();
 
@@ -71,52 +72,35 @@ fn purpose(history: &[Value]) -> &'static str {
     }
 }
 
-fn todo_counts(value: &Value) -> TodoCounts {
-    match value {
-        Value::Object(object) => {
-            for key in ["todos", "todo_list"] {
-                if let Some(items) = object.get(key).and_then(Value::as_array) {
-                    let mut counts = TodoCounts::default();
-                    for item in items {
-                        match item.get("status").and_then(Value::as_str) {
-                            Some("completed" | "done") => {
-                                counts.completed += 1;
-                                counts.total += 1;
-                            }
-                            Some("pending" | "in_progress" | "blocked") => {
-                                counts.open += 1;
-                                counts.total += 1;
-                            }
-                            _ => {}
-                        }
-                    }
-                    if counts.total > 0 {
-                        return counts;
-                    }
+fn todo_counts(message: &Message) -> TodoCounts {
+    for items in [&message.todos, &message.todo_list].into_iter().flatten() {
+        let mut counts = TodoCounts::default();
+        for todo in items.iter().filter_map(|t: &Lenient<Todo>| t.0.as_ref()) {
+            match todo.status.as_deref() {
+                Some("completed" | "done") => {
+                    counts.completed += 1;
+                    counts.total += 1;
                 }
+                Some("pending" | "in_progress" | "blocked") => {
+                    counts.open += 1;
+                    counts.total += 1;
+                }
+                _ => {}
             }
-            object
-                .values()
-                .map(todo_counts)
-                .find(|counts| counts.total > 0)
-                .unwrap_or_default()
         }
-        Value::Array(values) => values
-            .iter()
-            .map(todo_counts)
-            .find(|counts| counts.total > 0)
-            .unwrap_or_default(),
-        _ => TodoCounts::default(),
+        if counts.total > 0 {
+            return counts;
+        }
     }
+    TodoCounts::default()
 }
 
-fn tool_operation_count(history: &[Value]) -> usize {
+fn tool_operation_count(history: &[&Message]) -> usize {
     history
         .iter()
-        .filter(|item| {
-            item.get("tool_name").and_then(Value::as_str).is_some()
-                || item.get("type").and_then(Value::as_str) == Some("tool_call")
-                || item.get("type").and_then(Value::as_str) == Some("tool_result")
+        .filter(|message| {
+            message.tool_name.is_some()
+                || matches!(message.kind.as_deref(), Some("tool_call" | "tool_result"))
         })
         .count()
 }
@@ -197,40 +181,34 @@ fn safe_item(text: &str) -> bool {
     !contains_secret_or_command(text) && !contains_path(text)
 }
 
-fn retained_work_items(history: &[Value]) -> Vec<&str> {
+fn retained_work_items<'a>(history: &[&'a Message]) -> Vec<&'a str> {
     let mut items = Vec::new();
-    for entry in history {
-        let is_user = entry.get("role").and_then(Value::as_str) == Some("user")
-            || entry.get("type").and_then(Value::as_str) == Some("user");
-        if is_user {
-            if let Some(content) = entry.get("content").and_then(Value::as_str) {
-                if safe_item(content) && !content.trim().is_empty() {
-                    items.push(content.trim());
-                }
+    let mut keep = |content: &'a str| {
+        if safe_item(content) && !content.trim().is_empty() {
+            items.push(content.trim());
+        }
+    };
+    for message in history {
+        if is_user(message) {
+            if let Some(content) = message.content.as_deref() {
+                keep(content);
             }
         }
-        if let Some(todo_items) = entry
-            .get("todos")
-            .or_else(|| entry.get("todo_list"))
-            .and_then(Value::as_array)
-        {
-            for todo in todo_items {
-                if let Some(content) = todo.get("content").and_then(Value::as_str) {
-                    if safe_item(content) && !content.trim().is_empty() {
-                        items.push(content.trim());
-                    }
-                }
+        let todos = message.todos.as_ref().or(message.todo_list.as_ref());
+        for todo in todos.into_iter().flatten().filter_map(|t| t.0.as_ref()) {
+            if let Some(content) = todo.content.as_deref() {
+                keep(content);
             }
         }
     }
     items
 }
 
-pub fn build(history: &[Value]) -> String {
+pub fn build(history: &[&Message]) -> String {
     let todos = history
         .iter()
         .rev()
-        .map(todo_counts)
+        .map(|message| todo_counts(message))
         .find(|counts| counts.total > 0)
         .unwrap_or_default();
     let tools = tool_operation_count(history);
@@ -270,16 +248,28 @@ pub fn build(history: &[Value]) -> String {
 #[cfg(test)]
 mod tests {
     use super::{build, MAX_SUMMARY_BYTES};
+    use crate::shared::schemes::Message;
     use serde_json::json;
+
+    fn messages(values: Vec<serde_json::Value>) -> Vec<Message> {
+        values
+            .into_iter()
+            .map(|v| serde_json::from_value(v).unwrap())
+            .collect()
+    }
+
+    fn summarize(values: Vec<serde_json::Value>) -> String {
+        let owned = messages(values);
+        build(&owned.iter().collect::<Vec<_>>())
+    }
 
     #[test]
     fn summary_is_useful_without_copying_user_or_tool_content() {
-        let history = vec![
+        let summary = summarize(vec![
             json!({"role":"user","content":"Implement the requested feature /home/rocky/project export TOKEN=secret run cargo test"}),
             json!({"role":"assistant","content":"private response"}),
             json!({"type":"tool_result","tool_name":"todo","todos":[{"status":"pending","content":"secret path /home/private"},{"status":"completed","content":"done /home/done"}]}),
-        ];
-        let summary = build(&history);
+        ]);
         assert!(summary.contains("Purpose: Software implementation."));
         assert!(summary
             .contains("Progress: 1/2 structured tasks completed; 1 tool operations recorded."));
@@ -299,9 +289,9 @@ mod tests {
 
     #[test]
     fn purpose_is_a_fixed_category_not_a_copy_of_the_user_prompt() {
-        let history =
-            vec![json!({"role":"user","content":"Please debug my private service at /srv/acme"})];
-        let summary = build(&history);
+        let summary = summarize(vec![
+            json!({"role":"user","content":"Please debug my private service at /srv/acme"}),
+        ]);
         assert!(summary.starts_with("Purpose: Debugging and repair."));
         assert!(!summary.contains("private service"));
         assert!(!summary.contains("/srv/acme"));

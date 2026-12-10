@@ -1,4 +1,5 @@
-use serde_json::Value;
+use serde::de::DeserializeOwned;
+use serde::Serialize;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Component, Path, PathBuf};
@@ -41,7 +42,7 @@ impl StateStore {
     /// Append one serialized record while holding an exclusive lock on its JSONL file.
     /// Cooperating writers cannot interleave records, and readers take a shared lock to
     /// observe only complete records. A trailing partial/corrupt line is ignored by `read`.
-    pub fn append(&self, name: &str, record: &Value) -> io::Result<()> {
+    pub fn append<T: Serialize + ?Sized>(&self, name: &str, record: &T) -> io::Result<()> {
         let mut line = serde_json::to_vec(record).map_err(io::Error::other)?;
         line.push(b'\n');
         let path = self.file_path(name)?;
@@ -64,7 +65,7 @@ impl StateStore {
     }
 
     /// Read valid JSONL records in order, skipping malformed lines.
-    pub fn read(&self, name: &str) -> io::Result<Vec<Value>> {
+    pub fn read<T: DeserializeOwned>(&self, name: &str) -> io::Result<Vec<T>> {
         let path = self.file_path(name)?;
         let file = match File::open(path) {
             Ok(file) => file,
@@ -195,7 +196,7 @@ mod tests {
             .unwrap();
         writeln!(file, "{{broken").unwrap();
         assert_eq!(
-            store.read("observations").unwrap(),
+            store.read::<serde_json::Value>("observations").unwrap(),
             vec![json!({"x": 1}), json!({"x": 2})]
         );
         #[cfg(unix)]
@@ -238,7 +239,10 @@ mod tests {
         for writer in writers {
             writer.join().unwrap();
         }
-        assert_eq!(store.read("events").unwrap().len(), 100);
+        assert_eq!(
+            store.read::<serde_json::Value>("events").unwrap().len(),
+            100
+        );
         fs::remove_dir_all(dir).unwrap();
     }
 

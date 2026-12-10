@@ -20,7 +20,7 @@ use domains::telemetry::services::{
     cost_tracker, governance_capture, mcp_health, observe, post_observer,
 };
 use domains::wiki_search::services::wiki_search;
-use shared::{hook_ids, stdin::input};
+use shared::{hook_ids, schemes::HookPayload, stdin::input};
 
 fn main() {
     let all: Vec<String> = std::env::args().skip(1).collect();
@@ -57,7 +57,7 @@ fn main() {
         );
         std::process::exit(2);
     }
-    let Some(payload) = input() else {
+    let Some(payload) = input().map(|raw| HookPayload::parse(&raw)) else {
         if command == "worktrunk-guard" {
             println!(
                 "{}",

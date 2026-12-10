@@ -1,57 +1,23 @@
-use serde_json::{json, Value};
-use std::path::Path;
+use crate::domains::guardrail::core::{
+    base_name, config_candidates, is_protected_name, warn, EDIT_TOOLS,
+};
+use crate::shared::schemes::{DecisionReply, HookPayload};
+use crate::shared::stdout::emit;
 
-use crate::domains::guardrail::core::{as_nonempty_string, json_type, warn, EDIT_TOOLS, PROTECTED};
-
-pub fn run_config_protection(payload: &Value) {
-    let Some(object) = payload.as_object() else {
-        warn(&format!(
-            "payload is {}, not an object — allowing",
-            json_type(payload)
-        ));
+pub fn run_config_protection(payload: &HookPayload) {
+    if let Some(kind) = payload.non_object {
+        warn(&format!("payload is {kind}, not an object — allowing"));
         return;
-    };
-    let tool = object
-        .get("tool_name")
-        .and_then(Value::as_str)
-        .unwrap_or("");
+    }
+    let tool = payload.tool_name.as_deref().unwrap_or("");
     if !EDIT_TOOLS.contains(&tool) {
         return;
     }
-    let Some(input) = object
-        .get("tool_input")
-        .filter(|v| !v.is_null())
-        .and_then(Value::as_object)
-    else {
+    let Some(input) = payload.tool_input.as_ref() else {
         warn("tool_input is not an object — allowing");
         return;
     };
-    let mut candidates = Vec::new();
-    for key in [
-        "path",
-        "file_path",
-        "filePath",
-        "target",
-        "filename",
-        "notebook_path",
-    ] {
-        if let Some(path) = as_nonempty_string(input.get(key)) {
-            candidates.push(path.to_owned());
-        }
-    }
-    for key in ["edits", "operations"] {
-        if let Some(items) = input.get(key).and_then(Value::as_array) {
-            for item in items {
-                if let Some(item) = item.as_object() {
-                    for key in ["path", "file_path", "filePath"] {
-                        if let Some(path) = as_nonempty_string(item.get(key)) {
-                            candidates.push(path.to_owned());
-                        }
-                    }
-                }
-            }
-        }
-    }
+    let candidates = config_candidates(input);
     if candidates.is_empty() {
         warn(&format!(
             "no path found in tool_input for tool {tool:?} — allowing"
@@ -59,17 +25,12 @@ pub fn run_config_protection(payload: &Value) {
         return;
     }
     for candidate in candidates {
-        let base = Path::new(&candidate)
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("");
-        if PROTECTED.contains(&base.to_lowercase().as_str())
-            && std::fs::symlink_metadata(&candidate).is_ok()
-        {
-            println!(
-                "{}",
-                json!({"decision":"block", "reason": format!("BLOCKED: modifying {base} is not allowed. Fix the source code so the linter/formatter passes instead of weakening the config. For a legitimate config change, ask the owner to edit it directly.")})
-            );
+        if is_protected_name(&candidate) && std::fs::symlink_metadata(&candidate).is_ok() {
+            let base = base_name(&candidate);
+            emit(&DecisionReply {
+                decision: "block",
+                reason: format!("BLOCKED: modifying {base} is not allowed. Fix the source code so the linter/formatter passes instead of weakening the config. For a legitimate config change, ask the owner to edit it directly."),
+            });
             return;
         }
     }

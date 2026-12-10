@@ -1,18 +1,19 @@
-use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-pub fn run(payload: &Value) {
-    let Some(obj) = payload.as_object() else {
-        return;
-    };
-    let cwd = obj.get("cwd").and_then(Value::as_str).unwrap_or("");
-    let Some(paths) = obj.get("changed_paths").and_then(Value::as_array) else {
+use crate::shared::schemes::{proceed, HookPayload};
+use crate::shared::stdout::emit;
+
+pub fn run(payload: &HookPayload) {
+    let cwd = payload.cwd.as_deref().unwrap_or("");
+    let Some(paths) = payload.changed_paths.as_ref() else {
         return;
     };
     let root = Path::new(cwd);
     let mut findings = Vec::new();
     for value in paths.iter().take(512) {
-        let Some(raw) = value.as_str() else { continue };
+        let Some(raw) = value.0.as_deref() else {
+            continue;
+        };
         let rel = Path::new(raw);
         if rel.is_absolute()
             || rel
@@ -47,9 +48,9 @@ pub fn run(payload: &Value) {
         }
     }
     if !findings.is_empty() {
-        println!(
-            "{}",
-            json!({"action":"continue", "message":format!("Remove console.log from changed file(s): {}", findings.join(", "))})
-        );
+        emit(&proceed(format!(
+            "Remove console.log from changed file(s): {}",
+            findings.join(", ")
+        )));
     }
 }

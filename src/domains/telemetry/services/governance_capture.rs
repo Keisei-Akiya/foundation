@@ -1,46 +1,32 @@
-use serde_json::{json, Value};
+use crate::domains::telemetry::core::governance::{
+    dangerous_patterns, is_shell_tool, matches_secret, sensitive_path, MAX_TEXT,
+};
+use crate::domains::telemetry::schemes::{GovernanceEvent, GovernancePayload};
+use crate::shared::schemes::HookPayload;
+use crate::shared::state::StateStore;
 
-const MAX_TEXT: usize = 1_048_576;
+const PHASE: &str = "pre";
 
-fn matches_secret(text: &str) -> Vec<&'static str> {
-    let patterns: &[(&str, &str)] = &[
-        ("aws_key", r"(?i)(AKIA|ASIA)[A-Z0-9]{16}"),
-        (
-            "private_key",
-            r"-----BEGIN (RSA |EC |DSA )?PRIVATE KEY-----",
-        ),
-        ("github_token", r"gh[pousr]_[A-Za-z0-9_]{36,}"),
-        (
-            "jwt",
-            r"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}",
-        ),
-        (
-            "generic_secret",
-            r#"(?i)(secret|password|token|api[_-]?key)\s*[:=]\s*[\"'][^\"']{8,}"#,
-        ),
-    ];
-    patterns
-        .iter()
-        .filter_map(|(name, pattern)| {
-            regex::Regex::new(pattern)
-                .ok()?
-                .is_match(text)
-                .then_some(*name)
-        })
-        .collect()
+fn event<'a>(
+    event_type: &'static str,
+    payload: GovernancePayload<'a>,
+    session: Option<&'a str>,
+) -> GovernanceEvent<'a> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or_default();
+    GovernanceEvent {
+        event_type,
+        id: format!("gov-{now}"),
+        payload,
+        resolution: None,
+        resolved_at: None,
+        session_id: session,
+    }
 }
 
-fn sensitive_path(path: &str) -> bool {
-    let p = path.to_ascii_lowercase();
-    p.contains(".env")
-        || p.contains("credential")
-        || p.contains("secret.")
-        || p.ends_with(".pem")
-        || p.ends_with(".key")
-        || p.contains("id_rsa")
-}
-
-pub fn run(payload: &Value) {
+pub fn run(payload: &HookPayload) {
     if std::env::var("FOUNDATION_GOVERNANCE_CAPTURE")
         .ok()
         .as_deref()
@@ -48,88 +34,66 @@ pub fn run(payload: &Value) {
     {
         return;
     }
-    let Some(tool) = payload.get("tool_name").and_then(Value::as_str) else {
+    let Some(tool) = payload.tool_name.as_deref() else {
         return;
     };
-    let input = payload.get("tool_input").unwrap_or(&Value::Null);
-    let text = match serde_json::to_string(input) {
-        Ok(s) if s.len() <= MAX_TEXT => s,
-        _ => return,
-    };
-    let session = payload
-        .get("session_id")
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty());
-    let phase = "pre";
+    let text = &payload.tool_input_json;
+    if text.len() > MAX_TEXT {
+        return;
+    }
+    let session = payload.session_id.as_deref().filter(|s| !s.is_empty());
+    let input = payload.tool_input.as_ref();
     let mut events = Vec::new();
-    let secrets = matches_secret(&text);
+    let secrets = matches_secret(text);
     if !secrets.is_empty() {
-        events.push(json!({"eventType":"secret_detected","payload":{"toolName":tool,"hookPhase":phase,"secretTypes":secrets,"location":"input","severity":"critical"}}));
+        events.push(event(
+            "secret_detected",
+            GovernancePayload::Secret {
+                hook_phase: PHASE,
+                location: "input",
+                secret_types: secrets,
+                severity: "critical",
+                tool_name: tool,
+            },
+            session,
+        ));
     }
-    if let Some(path) = input
-        .get("file_path")
-        .or_else(|| input.get("path"))
-        .and_then(Value::as_str)
-    {
-        if sensitive_path(path) {
-            events.push(json!({"eventType":"policy_violation","payload":{"toolName":tool,"hookPhase":phase,"reason":"sensitive_file_access","severity":"warning"}}));
-        }
+    let path = input.and_then(|i| i.file_path.as_deref().or(i.path.as_deref()));
+    if path.is_some_and(sensitive_path) {
+        events.push(event(
+            "policy_violation",
+            GovernancePayload::Policy {
+                hook_phase: PHASE,
+                reason: "sensitive_file_access",
+                severity: "warning",
+                tool_name: tool,
+            },
+            session,
+        ));
     }
-    let normalized = tool.to_ascii_lowercase();
-    if normalized == "bash" || normalized == "terminal" {
-        if let Some(command) = input.get("command").and_then(Value::as_str) {
-            let lower = command.to_ascii_lowercase();
-            let patterns: Vec<&str> = [
-                "git\\s+push\\s+.*--force",
-                "git\\s+reset\\s+--hard",
-                "rm\\s+-rf?\\s",
-                "drop\\s+(table|database)",
-                "delete\\s+from\\s+\\w+\\s*(;|$)",
-            ]
-            .iter()
-            .filter(|p| regex::Regex::new(p).is_ok_and(|r| r.is_match(&lower)))
-            .copied()
-            .collect();
+    if is_shell_tool(tool) {
+        if let Some(command) = input.and_then(|i| i.command.as_deref()) {
+            let patterns = dangerous_patterns(command);
             if !patterns.is_empty() {
-                events.push(json!({"eventType":"approval_requested","payload":{"toolName":tool,"hookPhase":phase,"matchedPatterns":patterns,"severity":"high"}}));
+                events.push(event(
+                    "approval_requested",
+                    GovernancePayload::Approval {
+                        hook_phase: PHASE,
+                        matched_patterns: patterns,
+                        severity: "high",
+                        tool_name: tool,
+                    },
+                    session,
+                ));
             }
         }
     }
-    let Ok(store) = crate::shared::state::StateStore::from_env() else {
+    let Ok(store) = StateStore::from_env() else {
         return;
     };
-    for mut event in events {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis())
-            .unwrap_or_default();
-        event["id"] = json!(format!("gov-{now}"));
-        event["sessionId"] = session.map_or(Value::Null, |s| json!(s));
-        event["resolvedAt"] = Value::Null;
-        event["resolution"] = Value::Null;
+    for event in &events {
         // Hermes captures and discards hook subprocess stderr. Persist the
         // already-sanitized event so opt-in governance output is inspectable.
-        let _ = store.append("governance-capture", &event);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{matches_secret, sensitive_path};
-
-    #[test]
-    fn detects_secret_categories_without_emitting_secret_values() {
-        assert_eq!(
-            matches_secret(r#"{"token":"ghp_abcdefghijklmnopqrstuvwxyz0123456789AB"}"#),
-            vec!["github_token"]
-        );
-        assert!(matches_secret("ordinary text").is_empty());
-    }
-
-    #[test]
-    fn detects_sensitive_paths_without_flagging_regular_docs() {
-        assert!(sensitive_path("/home/user/.env.production"));
-        assert!(sensitive_path("/tmp/server.pem"));
-        assert!(!sensitive_path("/repo/README.md"));
+        let _ = store.append("governance-capture", event);
     }
 }
