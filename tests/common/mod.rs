@@ -1,5 +1,3 @@
-//! CLI テストで共有するヘルパー（`decide_cli` と `intake_hint_cli` が使う）。
-//! 各テストバイナリは使う関数が違うので、未使用の警告は出さない。
 #![allow(dead_code)]
 use serde_json::Value;
 use std::{
@@ -13,8 +11,6 @@ use std::{
 
 pub const TIMEOUT: Duration = Duration::from_secs(8);
 
-/// テストごとに専用の HOME を作る。
-/// テストは並列に走るので、同じ `name` でも呼び出しごとに別のディレクトリを返す。
 pub fn home(prefix: &str, name: &str) -> std::path::PathBuf {
     static SEQ: AtomicUsize = AtomicUsize::new(0);
     let n = SEQ.fetch_add(1, Ordering::Relaxed);
@@ -27,8 +23,6 @@ pub fn home(prefix: &str, name: &str) -> std::path::PathBuf {
     p
 }
 
-/// `foundation <subcommand> <args>` を実行する。
-/// 返り値は (終了コード, stdout, stderr)。
 pub fn run(
     subcommand: &str,
     args: &[&str],
@@ -100,8 +94,6 @@ pub fn accept(l: &TcpListener) -> TcpStream {
     }
 }
 
-/// モックサーバが受けたリクエストを読む。
-/// 返り値は (ヘッダ, JSON 本文)。
 pub fn request(s: &mut TcpStream) -> (String, Value) {
     s.set_read_timeout(Some(TIMEOUT)).unwrap();
     let mut b = Vec::new();

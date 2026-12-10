@@ -1,4 +1,3 @@
-"""MCP failure tracking and preflight guard extension."""
 
 def register(ctx, core):
     def pre(**kwargs):

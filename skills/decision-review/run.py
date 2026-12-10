@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Review source-file regions and save every probability with a compact summary."""
 
 import argparse
 import json

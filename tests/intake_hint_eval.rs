@@ -1,6 +1,3 @@
-//! tools/intake-hint の計測ハーネスの受け入れテスト。
-//! 実際の判断モデルには接続せず、手元の偽サーバーで集計を確かめる。
-
 use serde_json::{json, Value};
 use std::{
     io::{Read, Write},
@@ -25,7 +22,6 @@ fn scratch(name: &str) -> PathBuf {
     p
 }
 
-/// リポジトリの外（git 作業ツリーでない場所）に作業ディレクトリを作る。
 fn outside_repo(name: &str) -> PathBuf {
     let in_git = |d: &Path| d.ancestors().any(|a| a.join(".git").exists());
     let base = [
@@ -201,7 +197,6 @@ fn read_request(s: &mut TcpStream) -> Value {
     serde_json::from_slice(&buf[head_end..head_end + len]).unwrap()
 }
 
-/// 発話ごとに決めた確信度を返す偽サーバー。(発話, 問い名) の表にない述語は 0.1 を返す。
 fn fake_server(
     expected: usize,
     table: Vec<(&'static str, &'static str, f64)>,
@@ -330,7 +325,6 @@ fn eval_counts_false_positives_and_misses_separately_for_synthetic_and_real() {
         syn_sec.contains("== five / synthetic  n=2 errors=0"),
         "{out}"
     );
-    // 列は TP FP FN TN uncertain。
     assert_eq!(
         row_of(&syn_sec, "new_task")[1..],
         ["1", "1", "0", "0", "0"],
@@ -349,7 +343,6 @@ fn eval_counts_false_positives_and_misses_separately_for_synthetic_and_real() {
     assert!(syn_sec.contains("new_task FP: syn-b"), "{out}");
     assert!(real_sec.contains("standing_rule FN: real-a"), "{out}");
 
-    // 結果ファイルには発話本文を書かない。
     let saved = std::fs::read_to_string(&results).unwrap();
     for body in ["TASK", "QUESTION", "RULE", "PLAIN"] {
         assert!(
@@ -358,7 +351,6 @@ fn eval_counts_false_positives_and_misses_separately_for_synthetic_and_real() {
         );
     }
 
-    // 保存済みの結果から、通信せずに同じ集計が得られる。
     let (code, again, err) = eval(
         &[
             "report",

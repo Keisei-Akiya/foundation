@@ -23,8 +23,6 @@ def test_compaction_hook_restores_opted_in_summary_through_hermes_dispatcher():
             ]},
         ]
         invoke_hook("post_llm_call", session_id=session, conversation_history=history)
-        # Exercise Hermes' real hook registry and callback dispatch for the committed-event
-        # contract; this is not a real context-compressor run.
         invoke_hook(
             "post_compaction",
             session_id=session,

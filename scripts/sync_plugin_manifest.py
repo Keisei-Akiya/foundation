@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""plugin.yaml の version と provides_hooks を実装から再生成する。
-
-version は Cargo.toml、provides_hooks は register() が呼ぶ register_hook を正とする。
-引数なしで書き換え、--check は差分があれば 1 を返す。
-"""
 from __future__ import annotations
 
 import importlib.util

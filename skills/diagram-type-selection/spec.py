@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Build diagram selection specs and validate foundation decide results."""
 
 import json
 import sys

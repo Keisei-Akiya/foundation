@@ -38,9 +38,6 @@ class NativeConfigProtectionTests(unittest.TestCase):
             (self.bin_dir / "foundation").chmod(0o755)
 
     def _callback(self):
-        # Exercise the core dispatcher directly. register() also loads extension
-        # hooks, which may register the same event and overwrite this test double's
-        # single-callback slot; dispatch composition belongs to Hermes integration tests.
         return plugin.on_pre_tool_call
 
     def test_real_binary_allows_unrelated_edit(self):

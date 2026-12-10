@@ -1,4 +1,3 @@
-"""Opt-in pre-LLM focus advice using the existing focus CLI."""
 from __future__ import annotations
 
 from typing import Any
@@ -58,7 +57,7 @@ def on_pre_llm_call(core: Any, **kwargs: Any) -> dict[str, str] | None:
             "focus", payload, strict=True, timeout=_TIMEOUT_SECONDS
         )
         context = _advice(result)
-    except Exception as error:  # noqa: BLE001 - advisory hook must fail open
+    except Exception as error:
         core.logger.warning("foundation focus failed; continuing without focus advice: %s", error)
         return None
     return {"context": context}

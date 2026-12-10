@@ -1,4 +1,3 @@
-"""Fail-closed guard for direct Git branch and worktree creation."""
 
 GUARDED_PROFILE = "default"
 GUARDED_TOOL = "terminal"
@@ -23,11 +22,6 @@ def _profile():
 
 
 def _interpret(result):
-    """Map the subcommand's JSON reply to a hook result (None = allow).
-
-    Only `{}` allows and only `{"action": "block", ...}` blocks with its own
-    message. Anything else (missing, malformed) is blocked.
-    """
     if result is None:
         return _block("foundation worktrunk-guard returned no output; terminal command blocked")
     if result.get("action") == "block":
@@ -40,7 +34,6 @@ def _interpret(result):
 
 
 def _check(core, kwargs, profile):
-    """Ask the Rust subcommand about this tool call; a failure to ask blocks."""
     payload = {**core.payload("pre_tool_call", kwargs), "profile": profile}
     try:
         result = core.run_subcommand(
@@ -56,7 +49,7 @@ def _guard(core, kwargs):
         return None
     try:
         profile = _profile()
-    except Exception as error:  # noqa: BLE001 - fail closed when profile identity is unavailable
+    except Exception as error:
         return _failed(error)
     if profile != GUARDED_PROFILE:
         return None

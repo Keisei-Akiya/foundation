@@ -1,4 +1,3 @@
-"""Shared isolated Hermes runtime used by native-plugin integration tests."""
 from __future__ import annotations
 
 import os
@@ -20,7 +19,6 @@ def hermes_runtime_available() -> bool:
 
 
 class IsolatedHermesHome:
-    """Build a temporary HERMES_HOME with the real foundation plugin and binary."""
 
     def __init__(self, *, enable_foundation: bool = False) -> None:
         self.enable_foundation = enable_foundation
@@ -54,14 +52,12 @@ class IsolatedHermesHome:
 
 
 def invoke_hook(event: str, **kwargs: Any) -> list[Any]:
-    """Run Hermes' own hook dispatcher, which lazy-loads enabled plugins."""
     from hermes_cli.plugins import invoke_hook as hermes_invoke_hook
 
     return hermes_invoke_hook(event, **kwargs)
 
 
 def registered_hooks() -> set[str]:
-    """Get live event names from Hermes, not a locally maintained copy."""
     from hermes_cli.plugins import VALID_HOOKS
 
     return set(VALID_HOOKS)

@@ -1,4 +1,3 @@
-"""Regression coverage for hooks previously missing live Hermes firing proof."""
 from __future__ import annotations
 
 import json
@@ -41,8 +40,6 @@ def test_doc_warning_and_suggest_compact_reach_real_pre_llm_hook():
         assert "Ad-hoc documentation filename detected" in warning
         assert "/tmp/NOTES.md" in warning
 
-        # Count tool calls through the actual Hermes dispatcher, not a direct
-        # Rust CLI invocation or isolated callback call.
         for _ in range(49):
             invoke_hook(
                 "pre_tool_call",

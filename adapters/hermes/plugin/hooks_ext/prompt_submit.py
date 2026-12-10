@@ -1,4 +1,3 @@
-"""Hermes pre-LLM prompt rules and first-turn summary restoration."""
 from __future__ import annotations
 
 from typing import Any

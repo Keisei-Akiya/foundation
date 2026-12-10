@@ -1,5 +1,3 @@
-//! tests/common の共有ヘルパーの振る舞い。
-//! 同名の `home` を並列に呼んでも、別のディレクトリが返ることを確かめる。
 mod common;
 
 use std::{collections::HashSet, thread};

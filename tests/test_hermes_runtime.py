@@ -16,7 +16,6 @@ def test_foundation_plugin_is_loaded_by_hermes_and_registers_its_hooks():
     with IsolatedHermesHome(enable_foundation=True) as runtime:
         from hermes_cli.plugins import get_plugin_manager
 
-        # Hermes discovers user plugins lazily only when its own dispatcher is invoked.
         invoke_hook("pre_tool_call", tool_name="read_file", args={"path": "README.md"})
         manager = get_plugin_manager()
         assert "foundation" in manager._plugins
@@ -52,9 +51,7 @@ def test_registered_hermes_callback_is_dispatched_for_every_valid_hook(event: st
 
 
 def test_foundation_unregistered_hook_smoke_coverage_slots():
-    """Known future hook names remain visible while Hermes adds them over time."""
     currently_registered = registered_hooks()
     foundation_declared = {"pre_tool_call", "post_tool_call", "on_session_start", "on_session_finalize"}
     assert foundation_declared <= currently_registered
-    # All other live Hermes hook names are exercised by the parametrized dispatcher test above.
     assert currently_registered - foundation_declared

@@ -1,5 +1,4 @@
 #!/bin/sh
-# Configure Hermes to use its TUI interface when requested.
 set -eu
 
 hermes_home=${1:?usage: configure-tui-interface.sh HERMES_HOME}

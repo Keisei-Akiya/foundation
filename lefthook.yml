@@ -3,5 +3,7 @@ pre-commit:
   commands:
     precommit:
       run: mise run precommit
+    no-comments:
+      run: python3 scripts/check_no_comments.py
     sync-plugin-manifest:
       run: python3 scripts/sync_plugin_manifest.py && git add adapters/hermes/plugin/plugin.yaml

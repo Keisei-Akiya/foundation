@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""intake-hint の発話分類を `foundation decide` に通し、フラグごとの誤検出・見逃しを数える。
-
-標準ライブラリだけで動く。使い方は README.md を参照する。
-結果ファイルには発話本文を書かない（id と回答だけ）。
-"""
 
 import argparse
 import json
@@ -26,7 +21,6 @@ class EvalError(Exception):
 
 
 def repo_root(path: Path):
-    """path が属する git 作業ツリーの根を返す。なければ None。"""
     for parent in [path.resolve(), *path.resolve().parents]:
         if (parent / ".git").exists():
             return parent
@@ -127,7 +121,6 @@ def decide_raw(foundation: str, spec: dict, timeout: int, dry_run: bool = False)
 
 
 def query_all(records, variants, foundation, timeout, jobs):
-    """(record, variant) ごとに decide を呼ぶ。結果行（本文なし）のリストを返す。"""
     tasks = [(r, v, q) for v, q in variants for r in records]
 
     def one(task):
@@ -144,7 +137,6 @@ def query_all(records, variants, foundation, timeout, jobs):
 
 
 def score(records, rows, threshold):
-    """variant -> source -> 集計。rows は query_all の結果。"""
     by_id = {r["id"]: r for r in records}
     report = {}
     for row in rows:

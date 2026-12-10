@@ -5,7 +5,6 @@ share_dir=${1:?usage: install-prune.sh SHARE_DIR}
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT INT TERM
 
-# Keep user-maintained targets outside the replaceable release tree.
 prune_config="$HOME/.config/foundation/prune-repositories"
 mkdir -p "$(dirname "$prune_config")"
 legacy_migration_ok=1

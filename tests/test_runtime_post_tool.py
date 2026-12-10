@@ -134,7 +134,6 @@ def test_skill_track_persists_failed_skill_run_via_hermes(monkeypatch: pytest.Mo
 
 
 def test_async_post_tool_is_nonblocking_and_persists_skill_run(monkeypatch: pytest.MonkeyPatch):
-    """Exercise the daemon observer through Hermes and verify its delayed CLI write."""
     assert BINARY_PATH.is_file(), "build foundation before running this test"
 
     with IsolatedHermesHome(enable_foundation=True) as runtime:

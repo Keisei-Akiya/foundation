@@ -17,7 +17,6 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.fixture
 def live_foundation():
-    """Load the installed Hermes manager and route callbacks to the real binary."""
     if not BINARY_PATH.is_file():
         pytest.fail("build foundation before running this suite")
 
@@ -27,8 +26,6 @@ def live_foundation():
         real_binary.chmod(0o755)
         trace = runtime.root / "hook-invocations.jsonl"
 
-        # Keep the production plugin/callback path intact while recording the
-        # native command each real Hermes callback invokes.
         wrapper = runtime.bin / "foundation"
         wrapper.write_text(
             "#!/usr/bin/env python3\n"
@@ -179,5 +176,4 @@ def test_real_hermes_desktop_notify_hook_dispatches_on_linux(live_foundation):
     assert sum(call["command"] == "cost-tracker" for call in calls) >= 1
     notify_call = next(call for call in calls if call["command"] == "desktop-notify")
     assert notify_call["payload"]["hook_event_name"] == "post_llm_call"
-    # Linux is intentionally a no-op for notification delivery.
     assert not (runtime.home / "plugin-data/foundation/desktop_notify.jsonl").exists()

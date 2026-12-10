@@ -1,4 +1,3 @@
-"""Dispatch Hermes usage/final-turn hooks to the native cost and notification handlers."""
 
 
 def register(ctx, core):

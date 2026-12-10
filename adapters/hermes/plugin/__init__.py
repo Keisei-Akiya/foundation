@@ -1,9 +1,3 @@
-"""Hermes native plugin `foundation`.
-
-Each Hermes lifecycle callback builds the same stdin JSON that shell hooks get,
-runs the `foundation` binary as a subprocess and converts its stdout into the
-return value Hermes expects. The binary stays the single source of hook logic.
-"""
 
 from __future__ import annotations
 
@@ -34,7 +28,7 @@ _HOOKIFY_TOOLS = _BASH_TOOLS | frozenset(
 
 
 class HookFailure(Exception):
-    """The binary ran but gave no usable answer (crash, timeout, non-zero exit, bad output)."""
+    pass
 
 
 def _hermes_home() -> Path:
@@ -42,7 +36,6 @@ def _hermes_home() -> Path:
 
 
 def resolve_binary() -> Optional[str]:
-    """Find the foundation binary: $FOUNDATION_BIN, <HERMES_HOME>/bin, then PATH."""
     explicit = os.environ.get("FOUNDATION_BIN")
     if explicit:
         return explicit if os.access(explicit, os.X_OK) else None
@@ -59,13 +52,6 @@ def run_subcommand(
     strict: bool = False,
     timeout: int = _TIMEOUT_SECONDS,
 ) -> Optional[dict[str, Any]]:
-    """Run `foundation <subcommand>` with payload on stdin; return its stdout JSON.
-
-    Returns None when the binary exits successfully without output, which is
-    the allow response for config-protection. A missing binary, crash, timeout,
-    non-zero exit or non-JSON output is a failure: strict=False returns None
-    (fail-open), strict=True raises HookFailure so the caller can fail closed.
-    """
     binary = resolve_binary()
     if binary is None:
         logger.warning("foundation: binary not found; skipping %s", subcommand)
@@ -127,7 +113,6 @@ def _payload(event: str, kwargs: dict[str, Any]) -> dict[str, Any]:
 
 
 def on_pre_tool_call(**kwargs: Any) -> Optional[dict[str, Any]]:
-    """Dispatch migrated guards and the opt-in governance event observer."""
     run_subcommand("observe", _payload("pre_tool_call", kwargs))
     run_subcommand("governance-capture", _payload("pre_tool_call", kwargs))
     tool_name = kwargs.get("tool_name")
@@ -160,14 +145,12 @@ def on_pre_tool_call(**kwargs: Any) -> Optional[dict[str, Any]]:
 
 
 def on_post_tool_call(**kwargs: Any) -> None:
-    """Dispatch Hermes post-tool events to independent best-effort observers."""
     payload = _payload("post_tool_call", kwargs)
     run_subcommand("post-observer", payload)
     run_subcommand("lifecycle", payload)
 
 
 def on_session_start(**kwargs: Any) -> None:
-    """Detect project package-manager lockfiles at Hermes session startup."""
     payload = {
         "hook_event_name": "on_session_start",
         "session_id": kwargs.get("session_id") or "",
@@ -179,7 +162,6 @@ def on_session_start(**kwargs: Any) -> None:
 
 
 def on_session_finalize(**kwargs: Any) -> None:
-    """Persist a final-session marker, not a per-turn on_session_end event."""
     payload = {
         "hook_event_name": "on_session_finalize",
         "session_id": kwargs.get("session_id") or "",
@@ -191,12 +173,10 @@ def on_session_finalize(**kwargs: Any) -> None:
 
 
 def on_session_end(**kwargs: Any) -> None:
-    """Persist per-turn completion metadata for next-session recovery context."""
     run_subcommand("session-hooks", _payload("on_session_end", kwargs))
 
 
 def _core() -> types.SimpleNamespace:
-    """Helpers handed to hooks_ext modules. Wrappers resolve the globals at call time."""
     return types.SimpleNamespace(
         run_subcommand=lambda *a, **k: run_subcommand(*a, **k),
         payload=lambda *a, **k: _payload(*a, **k),
@@ -208,11 +188,6 @@ def _core() -> types.SimpleNamespace:
 
 
 def _load_extensions(ctx: Any) -> None:
-    """Load each hooks_ext/<name>.py and call its register(ctx, core).
-
-    One file per hook keeps parallel changes from colliding. A broken extension
-    is logged and skipped so it cannot disable the other hooks.
-    """
     ext_dir = Path(__file__).resolve().parent / "hooks_ext"
     if not ext_dir.is_dir():
         return
@@ -227,7 +202,7 @@ def _load_extensions(ctx: Any) -> None:
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             module.register(ctx, core)
-        except Exception as error:  # noqa: BLE001 - isolate each extension
+        except Exception as error:
             logger.warning("foundation: extension %s failed to load: %s", path.name, error)
 
 

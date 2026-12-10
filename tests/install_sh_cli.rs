@@ -772,7 +772,6 @@ fn installs_archive_and_enables_hermes_plugin() {
 
     assert!(stdout.contains("hermes plugins disable foundation"));
 
-    // Re-run with all installer utilities available except for Hermes itself.
     let no_hermes_bin = root.join("no-hermes-bin");
     fs::create_dir_all(&no_hermes_bin).unwrap();
     for utility in [
