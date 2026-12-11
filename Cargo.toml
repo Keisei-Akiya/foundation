@@ -1,6 +1,6 @@
 [package]
 name = "foundation"
-version = "0.0.53"
+version = "0.0.54"
 edition = "2021"
 
 [[bin]]
@@ -18,3 +18,4 @@ unicode-width = "0.2"
 
 [dev-dependencies]
 archunit = "=0.0.6"
+proptest = "1"

@@ -9,7 +9,7 @@ use domains::guardrail::services::{
     preflight, push_rebase, stop_hookify, worktrunk_guard,
 };
 use domains::input::services::{focus, intake_hint};
-use domains::judgment::services::decide;
+use domains::judgment::services::{approval_bridge, decide};
 use domains::notify::services::desktop_notify;
 use domains::release::services::{update, version};
 use domains::secrets::services::secrets_env;
@@ -37,6 +37,9 @@ fn main() {
     if all.first().map(String::as_str) == Some("secrets-env") {
         std::process::exit(secrets_env::run(&all[1..]));
     }
+    if all.first().map(String::as_str) == Some("approval-bridge") {
+        std::process::exit(approval_bridge::run(&all[1..]));
+    }
     if all.first().map(String::as_str) == Some("intake-hint") {
         std::process::exit(intake_hint::run(&all[1..]));
     }
@@ -57,7 +60,7 @@ fn main() {
     let command = args.next().unwrap_or_default();
     if args.next().is_some() || hook_ids::find_by_subcommand(&command).is_none() {
         eprintln!(
-            "usage: foundation <config-protection|preflight|hookify|post-observer|lifecycle|worktrunk-guard|push-rebase|decide|intake-hint|focus|wiki-search|diagram|version|update [--check|--version X.Y.Z] [--hermes-home DIR]>"
+            "usage: foundation <config-protection|preflight|hookify|post-observer|lifecycle|worktrunk-guard|push-rebase|decide|approval-bridge|intake-hint|focus|wiki-search|diagram|version|update [--check|--version X.Y.Z] [--hermes-home DIR]>"
         );
         std::process::exit(2);
     }

@@ -18,7 +18,7 @@ pub struct Options {
     pub timeout: u64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Input {
     Text(String),
@@ -55,7 +55,7 @@ pub struct Question {
     pub kind: QuestionKind,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 pub struct Spec {
     pub input: Input,
     pub questions: Vec<Question>,
