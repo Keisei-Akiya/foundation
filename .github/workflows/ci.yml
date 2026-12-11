@@ -23,7 +23,7 @@ jobs:
           node-version: 22
       - name: Test widgets
         run: node --test adapters/hermes/widgets/*.test.mjs
-      - name: Test
+      - name: Test (including architecture)
         run: cargo test --locked
       - name: Check Hermes post-tool integration
         run: |

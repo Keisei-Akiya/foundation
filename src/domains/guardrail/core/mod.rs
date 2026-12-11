@@ -4,7 +4,7 @@ pub mod worktrunk;
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::domains::guardrail::schemes::Rule;
+use crate::domains::guardrail::schemes::{LoadedRule, Rule, RuleFile};
 use crate::shared::schemes::{EditItem, ToolInput};
 
 pub const PROTECTED: &[&str] = &[
@@ -117,6 +117,15 @@ pub fn parse_rule(text: &str) -> Option<(Rule, String)> {
         pattern: map.remove("pattern"),
     };
     Some((rule, body))
+}
+
+pub fn load_rule(file: RuleFile) -> Option<LoadedRule> {
+    let (rule, body) = parse_rule(&file.text)?;
+    Some(LoadedRule {
+        body,
+        file_name: file.file_name,
+        rule,
+    })
 }
 
 fn nonempty(value: &Option<String>) -> Option<String> {

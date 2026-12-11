@@ -1,14 +1,13 @@
 use std::path::Path;
 
-use crate::domains::guardrail::core::parse_rule;
-use crate::domains::guardrail::schemes::{GateguardRecord, LoadedRule};
+use crate::domains::guardrail::schemes::{GateguardRecord, RuleFile};
 use crate::shared::state::StateStore;
 
 const GATEGUARD: &str = "gateguard";
 const MAX_RULES: usize = 64;
 const MAX_RULE_BYTES: u64 = 16_384;
 
-pub fn load_rules(cwd: &Path) -> Vec<LoadedRule> {
+pub fn load_rule_files(cwd: &Path) -> Vec<RuleFile> {
     let dir = cwd.join(".claude");
     if dir.is_symlink() || !dir.is_dir() {
         return Vec::new();
@@ -38,13 +37,8 @@ pub fn load_rules(cwd: &Path) -> Vec<LoadedRule> {
         })
         .filter_map(|path| {
             let text = std::fs::read_to_string(&path).ok()?;
-            let (rule, body) = parse_rule(&text)?;
             let file_name = path.file_name().and_then(|s| s.to_str()).map(str::to_owned);
-            Some(LoadedRule {
-                body,
-                file_name,
-                rule,
-            })
+            Some(RuleFile { file_name, text })
         })
         .collect()
 }

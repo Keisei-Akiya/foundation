@@ -3,6 +3,8 @@ pre-commit:
   commands:
     precommit:
       run: mise run precommit
+    architecture-test:
+      run: mise run architecture-test
     no-comments:
       run: python3 scripts/check_no_comments.py
     sync-plugin-manifest:

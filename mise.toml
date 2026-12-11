@@ -5,6 +5,10 @@ lefthook = "2.2.2"
 description = "Run Rust tests without changing Cargo.lock"
 run = "cargo test --locked"
 
+[tasks.architecture-test]
+description = "Check domain layer boundaries without changing Cargo.lock"
+run = "cargo test --locked --test architecture"
+
 [tasks.lint-check]
 description = "Check Rust Clippy"
 run = "cargo clippy --all-targets --all-features --locked -- -D warnings"

@@ -21,6 +21,11 @@ impl Rule {
     }
 }
 
+pub struct RuleFile {
+    pub file_name: Option<String>,
+    pub text: String,
+}
+
 pub struct LoadedRule {
     pub body: String,
     pub file_name: Option<String>,
