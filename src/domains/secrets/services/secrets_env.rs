@@ -1,4 +1,9 @@
-use std::{env, fs, os::unix::process::CommandExt, path::PathBuf, process::Command};
+use std::{
+    env, fs,
+    os::unix::{fs::PermissionsExt, process::CommandExt},
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 use crate::domains::secrets::{
     clients::list_secrets,
@@ -44,9 +49,27 @@ fn token() -> Result<String, String> {
         return Ok(token);
     }
     let path = home()?.join(".config/hermes-bws/token");
+    let mode = fs::metadata(&path)
+        .map_err(|e| format!("could not read {}: {e}", path.display()))?
+        .permissions()
+        .mode();
+    if mode & 0o077 != 0 {
+        return Err(format!(
+            "{} must not be group/other accessible",
+            path.display()
+        ));
+    }
     fs::read_to_string(&path)
         .map(|t| t.trim().to_string())
         .map_err(|e| format!("could not read {}: {e}", path.display()))
+}
+
+fn bws_bin() -> Result<String, String> {
+    match env::var("FOUNDATION_BWS_BIN") {
+        Ok(p) if Path::new(&p).is_absolute() => Ok(p),
+        Ok(_) => Err("FOUNDATION_BWS_BIN must be an absolute path".to_string()),
+        Err(_) => Ok("bws".to_string()),
+    }
 }
 
 fn load(cli: &Cli) -> Result<Vec<(String, String)>, String> {
@@ -57,8 +80,7 @@ fn load(cli: &Cli) -> Result<Vec<(String, String)>, String> {
     let text = fs::read_to_string(&manifest_path)
         .map_err(|e| format!("could not read {}: {e}", manifest_path.display()))?;
     let manifest = parse_manifest(&text)?;
-    let bws = env::var("FOUNDATION_BWS_BIN").unwrap_or_else(|_| "bws".to_string());
-    resolve(&manifest, &list_secrets(&bws, &token()?)?)
+    resolve(&manifest, &list_secrets(&bws_bin()?, &token()?)?)
 }
 
 pub fn run(args: &[String]) -> i32 {

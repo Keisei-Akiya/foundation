@@ -24,12 +24,18 @@ pub fn resolve(manifest: &[Pair], bws_json: &str) -> Result<Vec<Pair>, String> {
     manifest
         .iter()
         .map(|(env, key)| {
-            secrets
+            let mut matches = secrets
                 .iter()
-                .find(|s| s.get("key").and_then(Value::as_str) == Some(key))
-                .and_then(|s| s.get("value").and_then(Value::as_str))
-                .map(|value| (env.clone(), value.to_string()))
-                .ok_or_else(|| format!("secret not found in bws: {key}"))
+                .filter(|s| s.get("key").and_then(Value::as_str) == Some(key));
+            match (matches.next(), matches.next()) {
+                (Some(_), Some(_)) => Err(format!("duplicate secret in bws: {key}")),
+                (Some(s), None) => s
+                    .get("value")
+                    .and_then(Value::as_str)
+                    .map(|value| (env.clone(), value.to_string()))
+                    .ok_or_else(|| format!("secret has no value in bws: {key}")),
+                _ => Err(format!("secret not found in bws: {key}")),
+            }
         })
         .collect()
 }
@@ -64,6 +70,13 @@ mod tests {
             resolve(&m, json).unwrap(),
             vec![("ENV_A".into(), "v1".into())]
         );
+    }
+
+    #[test]
+    fn duplicate_key_errors() {
+        let m = vec![("E".to_string(), "k".to_string())];
+        let json = r#"[{"key":"k","value":"a"},{"key":"k","value":"b"}]"#;
+        assert!(resolve(&m, json).unwrap_err().contains("duplicate"));
     }
 
     #[test]
