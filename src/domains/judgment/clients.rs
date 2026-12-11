@@ -1,7 +1,85 @@
 use super::schemes::Target;
-use std::time::Duration;
+use std::{
+    io::{Read, Write},
+    net::TcpStream,
+    time::Duration,
+};
 
 const MS_TOKEN_RESOURCE: &str = "https://cognitiveservices.azure.com";
+const MAX_BODY: usize = 1024 * 1024;
+
+pub struct BridgeRequest {
+    pub body: Vec<u8>,
+}
+
+pub fn receive(stream: &mut TcpStream) -> Result<BridgeRequest, &'static str> {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let mut raw = Vec::new();
+    let mut buf = [0u8; 4096];
+    let mut split = None;
+    while split.is_none() && raw.len() <= 16384 {
+        match stream.read(&mut buf) {
+            Ok(0) | Err(_) => return Err("400 Bad Request"),
+            Ok(n) => {
+                raw.extend_from_slice(&buf[..n]);
+                split = raw.windows(4).position(|w| w == b"\r\n\r\n");
+            }
+        }
+    }
+    let Some(pos) = split else {
+        return Err("400 Bad Request");
+    };
+    let headers = String::from_utf8_lossy(&raw[..pos]);
+    let mut lines = headers.lines();
+    let mut parts = lines.next().unwrap_or_default().split_whitespace();
+    let method = parts.next().unwrap_or_default();
+    let path = parts.next().unwrap_or_default();
+    if path != "/chat/completions" {
+        return Err("404 Not Found");
+    }
+    if method != "POST" {
+        return Err("405 Method Not Allowed");
+    }
+    let length = lines.find_map(|line| {
+        line.to_ascii_lowercase()
+            .strip_prefix("content-length:")
+            .and_then(|n| n.trim().parse::<usize>().ok())
+    });
+    let Some(length) = length.filter(|n| *n > 0 && *n <= MAX_BODY) else {
+        return Err("400 Bad Request");
+    };
+    let mut body = raw[pos + 4..].to_vec();
+    while body.len() < length {
+        match stream.read(&mut buf) {
+            Ok(0) | Err(_) => return Err("400 Bad Request"),
+            Ok(n) => body.extend_from_slice(&buf[..n]),
+        }
+    }
+    body.truncate(length);
+    Ok(BridgeRequest { body })
+}
+
+pub fn respond<T: serde::Serialize>(stream: &mut TcpStream, status: &str, body: &T) {
+    let text = serde_json::to_string(body).unwrap_or_else(|_| "{}".to_string());
+    let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}", text.len());
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+    let mut sink = [0u8; 4096];
+    let mut drained = 0;
+    while drained <= MAX_BODY {
+        match stream.read(&mut sink) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => drained += n,
+        }
+    }
+}
+
+pub fn error(stream: &mut TcpStream, status: &str) {
+    respond(
+        stream,
+        status,
+        &serde_json::json!({"error":"invalid request"}),
+    );
+}
 
 pub fn send(t: &Target, timeout: u64) -> Result<String, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()

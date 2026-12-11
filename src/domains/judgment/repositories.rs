@@ -1,6 +1,6 @@
 use super::schemes::CodexAuth;
 use std::collections::HashMap;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::PathBuf;
 
 const MAX_SPEC: u64 = 4 * 1024 * 1024;
@@ -155,4 +155,38 @@ pub fn codex_token() -> Result<String, String> {
         .and_then(|tokens| tokens.access_token)
         .filter(|token| !token.trim().is_empty())
         .ok_or_else(|| "Codex sign-in not found (run `codex login`)".into())
+}
+
+pub fn timestamp() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default()
+}
+
+pub fn append(
+    log: &str,
+    command: &str,
+    probability: Option<f64>,
+    verdict: &str,
+    reason: &str,
+    ts: u64,
+) {
+    let entry = serde_json::json!({
+        "ts": format!("{ts}"),
+        "command": command,
+        "p": probability,
+        "verdict": verdict,
+        "reason": reason,
+    });
+    if let Some(parent) = std::path::Path::new(log).parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log)
+    {
+        let _ = writeln!(file, "{entry}");
+    }
 }

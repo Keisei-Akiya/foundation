@@ -217,3 +217,53 @@ pub struct CodexAuth {
 pub struct CodexTokens {
     pub access_token: Option<String>,
 }
+
+#[derive(Deserialize)]
+pub struct ApprovalRequest {
+    pub messages: Vec<ApprovalMessage>,
+}
+
+#[derive(Deserialize)]
+pub struct ApprovalMessage {
+    pub role: String,
+    pub content: String,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct ApprovalResponse {
+    pub id: String,
+    pub object: String,
+    pub created: u64,
+    pub model: String,
+    pub choices: Vec<ApprovalChoice>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct ApprovalChoice {
+    pub index: u8,
+    pub message: ApprovalAssistantMessage,
+    pub finish_reason: String,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct ApprovalAssistantMessage {
+    pub role: String,
+    pub content: String,
+}
+
+pub fn approval_response(content: &str, created: u64) -> ApprovalResponse {
+    ApprovalResponse {
+        id: "approval-bridge".to_string(),
+        object: "chat.completion".to_string(),
+        created,
+        model: "foundation-approval-bridge".to_string(),
+        choices: vec![ApprovalChoice {
+            index: 0,
+            message: ApprovalAssistantMessage {
+                role: "assistant".to_string(),
+                content: content.to_string(),
+            },
+            finish_reason: "stop".to_string(),
+        }],
+    }
+}
