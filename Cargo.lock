@@ -285,10 +285,13 @@ name = "foundation"
 version = "0.0.54"
 dependencies = [
  "archunit",
+ "http",
+ "proc-macro2",
  "proptest",
  "regex",
  "serde",
  "serde_json",
+ "syn 3.0.5",
  "unicode-segmentation",
  "unicode-width",
  "ureq",

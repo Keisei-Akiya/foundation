@@ -2,6 +2,7 @@ use super::{
     super::{clients, core, repositories, schemes},
     decide,
 };
+use http::StatusCode;
 use serde_json::Value;
 use std::{io::Write, net::TcpListener, thread};
 
@@ -14,7 +15,7 @@ fn handle(mut stream: std::net::TcpStream, threshold: f64, timeout: u64, log: St
         }
     };
     let Ok(request) = serde_json::from_slice::<schemes::ApprovalRequest>(&bridge.body) else {
-        clients::error(&mut stream, "400 Bad Request");
+        clients::error(&mut stream, StatusCode::BAD_REQUEST);
         return;
     };
     let command = request
@@ -24,7 +25,7 @@ fn handle(mut stream: std::net::TcpStream, threshold: f64, timeout: u64, log: St
         .map(|message| message.content.as_str())
         .filter(|content| !content.trim().is_empty());
     let Some(command) = command else {
-        clients::error(&mut stream, "400 Bad Request");
+        clients::error(&mut stream, StatusCode::BAD_REQUEST);
         return;
     };
     let spec = schemes::Spec {
@@ -51,7 +52,7 @@ fn handle(mut stream: std::net::TcpStream, threshold: f64, timeout: u64, log: St
     );
     clients::respond(
         &mut stream,
-        "200 OK",
+        StatusCode::OK,
         &schemes::approval_response(result.as_str(), created),
     );
 }

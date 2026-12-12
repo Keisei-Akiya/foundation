@@ -47,14 +47,15 @@ pub fn resolve_latest_tag() -> Result<String, String> {
         .header("User-Agent", "foundation-update-check")
         .call()
         .map_err(|error| format!("release API request failed: {error}"))?;
-    let status = response.status().as_u16();
+    let status = response.status();
     let body = response
         .body_mut()
         .read_to_string()
         .map_err(|error| format!("could not read release API response: {error}"))?;
-    if !(200..300).contains(&status) {
+    if !status.is_success() {
         return Err(format!(
-            "release API returned HTTP {status}: {}",
+            "release API returned HTTP {}: {}",
+            status.as_u16(),
             body.trim()
         ));
     }
@@ -183,14 +184,15 @@ fn fetch_and_run_installer(version: &str, home: &std::path::Path) -> Result<(), 
         .header("User-Agent", "foundation-update")
         .call()
         .map_err(|error| format!("installer download failed for {url}: {error}"))?;
-    let status = response.status().as_u16();
+    let status = response.status();
     let body = response
         .body_mut()
         .read_to_vec()
         .map_err(|error| format!("could not read installer from {url}: {error}"))?;
-    if !(200..300).contains(&status) {
+    if !status.is_success() {
         return Err(format!(
-            "installer download failed for {url}: HTTP {status}: {}",
+            "installer download failed for {url}: HTTP {}: {}",
+            status.as_u16(),
             String::from_utf8_lossy(&body).trim()
         ));
     }
