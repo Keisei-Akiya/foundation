@@ -1,6 +1,8 @@
 pre-commit:
   parallel: false
   commands:
+    turtle:
+      run: python3 scripts/check-turtle.py --staged
     precommit:
       run: mise run precommit
     architecture-test:
