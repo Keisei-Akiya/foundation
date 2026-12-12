@@ -1,5 +1,5 @@
 name: foundation
-version: "0.0.54"
+version: "0.0.55"
 description: Native tool checks, observers, and session lifecycle hooks
 author: Keisei-Akiya
 kind: standalone
