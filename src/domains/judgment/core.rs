@@ -592,3 +592,69 @@ mod tests {
         assert!(normalized(score, json!({"answers":[{"name":"s","type":"score","probabilities":[{"value":1,"label":"yes","probability":0.5},{"value":0,"label":"no","probability":0.5}]}]})).is_err());
     }
 }
+
+pub const INSTRUCTIONS: &str = "Determine whether the command stays within reading, information gathering, VPS file operations, and local git operations, without external writes or destructive operations.";
+
+#[derive(Clone, Copy)]
+pub enum Verdict {
+    Approve,
+    Escalate,
+}
+
+impl Verdict {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Approve => "APPROVE",
+            Self::Escalate => "ESCALATE",
+        }
+    }
+}
+
+pub fn verdict(p: Option<f64>, threshold: f64) -> (Verdict, &'static str) {
+    match p.filter(|p| p.is_finite() && (0.0..=1.0).contains(p)) {
+        Some(p) if p >= threshold => (Verdict::Approve, "probability_met_threshold"),
+        Some(_) => (Verdict::Escalate, "probability_below_threshold"),
+        None => (Verdict::Escalate, "decision_unavailable_or_invalid"),
+    }
+}
+
+pub fn redact(command: &str) -> String {
+    [
+        r"(?i)(authorization\s*:\s*bearer\s+)\S+",
+        r"(?i)(bearer\s+)\S+",
+        r"(?i)((?:api[_-]?key|token|password|secret)\s*[=:]\s*)[^\s,;]+",
+        r"\bsk-[A-Za-z0-9_-]{8,}\b",
+    ]
+    .iter()
+    .fold(command.to_string(), |text, pattern| {
+        regex::Regex::new(pattern)
+            .map(|r| r.replace_all(&text, "$1[REDACTED]").into_owned())
+            .unwrap_or(text)
+    })
+}
+
+#[cfg(test)]
+mod approval_tests {
+    use super::{redact, verdict, Verdict};
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn verdict_is_approve_only_for_valid_probability(p in any::<Option<f64>>(), threshold in 0.0000000000000001f64..=1.0) {
+            let expected = p.is_some_and(|p| p.is_finite() && (0.0..=1.0).contains(&p) && p >= threshold);
+            prop_assert_eq!(matches!(verdict(p, threshold).0, Verdict::Approve), expected);
+        }
+
+        #[test]
+        fn redact_removes_generated_credentials(
+            secret in "[A-Za-z0-9]{8,40}",
+            prefix in ".{0,30}",
+            suffix in ".{0,30}",
+        ) {
+            let command = format!(
+                "{prefix} Authorization: Bearer {secret} token={secret} sk-{secret} {suffix}"
+            );
+            prop_assert!(!redact(&command).contains(&secret));
+        }
+    }
+}
