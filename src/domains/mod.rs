@@ -4,6 +4,7 @@ pub mod input;
 pub mod judgment;
 pub mod notify;
 pub mod release;
+pub mod secrets;
 pub mod session;
 pub mod telemetry;
 pub mod wiki_search;

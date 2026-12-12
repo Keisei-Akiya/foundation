@@ -12,6 +12,7 @@ use domains::input::services::{focus, intake_hint};
 use domains::judgment::services::decide;
 use domains::notify::services::desktop_notify;
 use domains::release::services::{update, version};
+use domains::secrets::services::secrets_env;
 use domains::session::services::{
     compact_summary, evaluate_session, lifecycle, post_async, prompt_submit, session_end,
     session_hooks, suggest_compact,
@@ -32,6 +33,9 @@ fn main() {
     }
     if all.first().map(String::as_str) == Some("decide") {
         std::process::exit(decide::run(&all[1..]));
+    }
+    if all.first().map(String::as_str) == Some("secrets-env") {
+        std::process::exit(secrets_env::run(&all[1..]));
     }
     if all.first().map(String::as_str) == Some("intake-hint") {
         std::process::exit(intake_hint::run(&all[1..]));
