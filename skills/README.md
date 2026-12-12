@@ -24,6 +24,10 @@
 
 - `wiki-search/`: `foundation wiki-search` の使い方。バイナリは別途インストールして利用する。
 
+## オントロジー
+
+- `onto-viewer-publish/`: Turtle を `ttl3d` で HTML にし、`onto-viewer` の R2 バケットへ置く手順。
+
 ## Git と Worktrunk
 
 - `git-worktrunk-policy/`: Hermesでのブランチ・worktree作成方針と、best-effortなterminal guardの範囲、push前の自動rebase。
