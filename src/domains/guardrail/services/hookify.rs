@@ -1,7 +1,8 @@
 use regex::Regex;
 use std::path::Path;
 
-use crate::domains::guardrail::repositories::load_rules;
+use crate::domains::guardrail::core::load_rule;
+use crate::domains::guardrail::repositories::load_rule_files;
 use crate::shared::schemes::{DecisionReply, HookPayload, ToolInput};
 use crate::shared::stdout::emit;
 
@@ -46,7 +47,10 @@ pub fn hookify(payload: &HookPayload) {
     ) else {
         return;
     };
-    for loaded in load_rules(Path::new(cwd)) {
+    for loaded in load_rule_files(Path::new(cwd))
+        .into_iter()
+        .filter_map(load_rule)
+    {
         let rule = &loaded.rule;
         if rule.is_disabled()
             || !["bash", "file"].contains(&rule.event().unwrap_or(""))

@@ -1,6 +1,6 @@
 [package]
 name = "foundation"
-version = "0.0.51"
+version = "0.0.52"
 edition = "2021"
 
 [[bin]]
@@ -15,3 +15,6 @@ ureq = "3"
 url = "2"
 unicode-segmentation = "1"
 unicode-width = "0.2"
+
+[dev-dependencies]
+archunit = "=0.0.6"

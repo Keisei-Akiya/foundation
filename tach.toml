@@ -1,0 +1,12 @@
+# tach は静的な import 文だけを検査する。動的 import や importlib 経由の依存は検出しない。
+source_roots = ["."]
+exclude = ["tests", "target", ".venv", "scripts", "skills", "tools"]
+root_module = "ignore"
+
+[[modules]]
+path = "adapters.hermes.plugin"
+depends_on = ["adapters.hermes.plugin.hooks_ext"]
+
+[[modules]]
+path = "adapters.hermes.plugin.hooks_ext"
+depends_on = []

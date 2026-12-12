@@ -1,7 +1,8 @@
 use regex::Regex;
 use std::path::Path;
 
-use crate::domains::guardrail::repositories::load_rules;
+use crate::domains::guardrail::core::load_rule;
+use crate::domains::guardrail::repositories::load_rule_files;
 use crate::shared::schemes::{proceed, HookPayload};
 use crate::shared::stdout::emit;
 
@@ -11,7 +12,10 @@ pub fn run(payload: &HookPayload) {
     if cwd.is_empty() || response.is_empty() {
         return;
     }
-    for loaded in load_rules(Path::new(cwd)) {
+    for loaded in load_rule_files(Path::new(cwd))
+        .into_iter()
+        .filter_map(load_rule)
+    {
         let rule = &loaded.rule;
         if rule.event() != Some("stop")
             || rule.action.as_deref() != Some("block")

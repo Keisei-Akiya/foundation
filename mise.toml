@@ -5,6 +5,10 @@ lefthook = "2.2.2"
 description = "Run Rust tests without changing Cargo.lock"
 run = "cargo test --locked"
 
+[tasks.architecture-test]
+description = "Check domain layer boundaries without changing Cargo.lock"
+run = "cargo test --locked --test architecture"
+
 [tasks.lint-check]
 description = "Check Rust Clippy"
 run = "cargo clippy --all-targets --all-features --locked -- -D warnings"
@@ -12,6 +16,22 @@ run = "cargo clippy --all-targets --all-features --locked -- -D warnings"
 [tasks.fmt-check]
 description = "Check Rust formatting without modifying files"
 run = "cargo fmt --all -- --check"
+
+[tasks.shear-check]
+description = "Check unused Rust dependencies without modifying files"
+run = "cargo shear"
+
+[tasks.tach-check]
+description = "Check Python module boundaries"
+run = "uv run --locked tach check"
+
+[tasks.deptry-check]
+description = "Check Python dependency declarations"
+run = "uv run --locked deptry ."
+
+[tasks.dependency-check]
+description = "Run cargo-shear, tach, and deptry"
+run = "mise run shear-check && mise run tach-check && mise run deptry-check"
 
 [tasks.test]
 description = "Run the Rust test suite"
