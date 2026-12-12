@@ -22,3 +22,6 @@ archunit = "=0.0.6"
 proptest = "1"
 proc-macro2 = { version = "1", features = ["span-locations"] }
 syn = { version = "3", features = ["full", "visit"] }
+
+[package.metadata.cargo-shear]
+ignored = ["proc-macro2"]
