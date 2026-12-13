@@ -144,4 +144,15 @@ dm:scoreAnswer a dm:AnswerSpec ;
     rdfs:label "スコアとレベルごとの確率"@ja .
 
 dm:boxAnswer a dm:AnswerSpec ;
-    rdfs:label "画像内の矩形領域"@ja .
+    rdfs:label "画像内の矩形領域（対象の存在は別に確認が必要）"@ja .
+
+dm:openaiPredicate a dm:QuestionFormat ;
+    rdfs:label "predicate" ;
+    dm:judgmentKind dm:truthJudgment ;
+    dm:answerSpec dm:openaiPredicateAnswer ;
+    rdfs:seeAlso <https://developers.openai.com/api/docs/guides/decisions> .
+
+dm:openaiPredicateAnswer a dm:AnswerSpec ;
+    rdfs:label "条件が真である見込み（0〜1の推定値）"@ja .
+
+dm:openaiDecisionsAPI dm:supportsFormat dm:openaiPredicate .
