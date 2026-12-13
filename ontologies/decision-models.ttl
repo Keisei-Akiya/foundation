@@ -1,0 +1,158 @@
+@prefix dm: <urn:onto-viewer:decision-models:> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+<urn:onto-viewer:decision-models> a owl:Ontology ;
+    rdfs:label "判断モデルと提供 API"@ja .
+
+dm:AIModel a owl:Class ;
+    rdfs:label "AIモデル"@ja .
+
+dm:DecisionModel a owl:Class ;
+    rdfs:subClassOf dm:AIModel ;
+    rdfs:label "判断モデル"@ja .
+
+dm:JevModel a owl:Class ;
+    rdfs:subClassOf dm:DecisionModel ;
+    rdfs:label "Jev 系モデル"@ja .
+
+dm:MicrosoftDecisionModel a owl:Class ;
+    rdfs:subClassOf dm:DecisionModel ;
+    rdfs:label "Microsoft Decision 系モデル"@ja .
+
+dm:DecisionAPI a owl:Class ;
+    rdfs:label "判断API"@ja .
+
+dm:supportsModel a owl:ObjectProperty ;
+    rdfs:label "対応モデル"@ja ;
+    rdfs:domain dm:DecisionAPI ;
+    rdfs:range dm:AIModel .
+
+dm:jev114 a dm:JevModel ;
+    rdfs:label "Jev 1.14" ;
+    rdfs:seeAlso <https://docs.typesafe.ai/models> .
+
+dm:jev113 a dm:JevModel ;
+    rdfs:label "Jev 1.13" ;
+    rdfs:seeAlso <https://docs.typesafe.ai/models> .
+
+dm:microsoftDecision11 a dm:MicrosoftDecisionModel ;
+    rdfs:label "Microsoft-Decision-1.1" ;
+    rdfs:seeAlso <https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision> .
+
+dm:microsoftDecision1 a dm:MicrosoftDecisionModel ;
+    rdfs:label "Microsoft-Decision-1" ;
+    rdfs:seeAlso <https://commandline.microsoft.com/microsoft-decision-1-model-foundry/> .
+
+dm:openaiDecisionsAPI a dm:DecisionAPI ;
+    rdfs:label "OpenAI Decisions API" ;
+    dm:supportsModel dm:gpt6Luna ;
+    rdfs:seeAlso <https://developers.openai.com/api/docs/guides/decisions> .
+
+dm:LanguageModel a owl:Class ;
+    rdfs:subClassOf dm:AIModel ;
+    rdfs:label "言語モデル（LLM）"@ja .
+
+dm:GPTModel a owl:Class ;
+    rdfs:subClassOf dm:LanguageModel ;
+    rdfs:label "GPT 系モデル"@ja .
+
+dm:Provider a owl:Class ;
+    rdfs:label "提供組織"@ja .
+
+dm:providedBy a owl:ObjectProperty ;
+    rdfs:label "提供元"@ja ;
+    rdfs:range dm:Provider .
+
+dm:openai a dm:Provider ;
+    rdfs:label "OpenAI" .
+
+dm:gpt6Luna a dm:GPTModel ;
+    rdfs:label "GPT-6 Luna" ;
+    dm:providedBy dm:openai .
+
+dm:openaiDecisionsAPI dm:providedBy dm:openai .
+
+dm:QuestionFormat a owl:Class ;
+    rdfs:label "製品固有の質問形式"@ja .
+
+dm:JudgmentKind a owl:Class ;
+    rdfs:label "共通の判断の種類"@ja .
+
+dm:AnswerSpec a owl:Class ;
+    rdfs:label "回答仕様"@ja .
+
+dm:supportsFormat a owl:ObjectProperty ;
+    rdfs:label "対応する質問形式"@ja ;
+    rdfs:range dm:QuestionFormat .
+
+dm:judgmentKind a owl:ObjectProperty ;
+    rdfs:label "判断の種類"@ja ;
+    rdfs:range dm:JudgmentKind .
+
+dm:answerSpec a owl:ObjectProperty ;
+    rdfs:label "回答仕様"@ja ;
+    rdfs:range dm:AnswerSpec .
+
+dm:jev113 dm:supportsFormat dm:noul , dm:choice , dm:score .
+
+dm:jev114 dm:supportsFormat dm:noul , dm:choice , dm:score , dm:box .
+
+dm:noul a dm:QuestionFormat ;
+    rdfs:label "Noul" ;
+    dm:judgmentKind dm:truthJudgment ;
+    dm:answerSpec dm:truthProbability ;
+    rdfs:seeAlso <https://docs.typesafe.ai/primitives> .
+
+dm:choice a dm:QuestionFormat ;
+    rdfs:label "Choice" ;
+    dm:judgmentKind dm:optionSelection ;
+    dm:answerSpec dm:choiceAnswer ;
+    rdfs:seeAlso <https://docs.typesafe.ai/primitives> .
+
+dm:score a dm:QuestionFormat ;
+    rdfs:label "Score" ;
+    dm:judgmentKind dm:ordinalAssessment ;
+    dm:answerSpec dm:scoreAnswer ;
+    rdfs:seeAlso <https://docs.typesafe.ai/primitives> .
+
+dm:box a dm:QuestionFormat ;
+    rdfs:label "Box" ;
+    dm:judgmentKind dm:imageLocalization ;
+    dm:answerSpec dm:boxAnswer ;
+    rdfs:seeAlso <https://docs.typesafe.ai/models> .
+
+dm:truthJudgment a dm:JudgmentKind ;
+    rdfs:label "命題の真偽判定"@ja .
+
+dm:optionSelection a dm:JudgmentKind ;
+    rdfs:label "候補からの選択"@ja .
+
+dm:ordinalAssessment a dm:JudgmentKind ;
+    rdfs:label "順序尺度での評価"@ja .
+
+dm:imageLocalization a dm:JudgmentKind ;
+    rdfs:label "画像内の領域特定"@ja .
+
+dm:truthProbability a dm:AnswerSpec ;
+    rdfs:label "命題が真である確率（0〜1）"@ja .
+
+dm:choiceAnswer a dm:AnswerSpec ;
+    rdfs:label "選択結果と選択肢ごとの確率"@ja .
+
+dm:scoreAnswer a dm:AnswerSpec ;
+    rdfs:label "スコアとレベルごとの確率"@ja .
+
+dm:boxAnswer a dm:AnswerSpec ;
+    rdfs:label "画像内の矩形領域（対象の存在は別に確認が必要）"@ja .
+
+dm:openaiPredicate a dm:QuestionFormat ;
+    rdfs:label "predicate" ;
+    dm:judgmentKind dm:truthJudgment ;
+    dm:answerSpec dm:openaiPredicateAnswer ;
+    rdfs:seeAlso <https://developers.openai.com/api/docs/guides/decisions> .
+
+dm:openaiPredicateAnswer a dm:AnswerSpec ;
+    rdfs:label "条件が真である見込み（0〜1の推定値）"@ja .
+
+dm:openaiDecisionsAPI dm:supportsFormat dm:openaiPredicate .
