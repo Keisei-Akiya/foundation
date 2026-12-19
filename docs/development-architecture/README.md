@@ -28,7 +28,7 @@ modules/
     │   │   │   ├── state.ts             # 状態の型と、何を変えるかを返す純粋関数。
     │   │   │   ├── form.ts              # 入力値の検証と初期値。contract.ts の schema を使う。
     │   │   │   ├── store.ts             # UI だけの状態と、server 状態の取得層(例: TanStack Query)を結ぶ。setter で更新を適用する。
-    │   │   │   └── api.ts               # HTTP 呼び出しと、server 状態の取得・更新の定義(例: queryOptions)。DB 操作や業務判断を置かない。
+    │   │   │   └── api.ts               # HTTP 呼び出しと、server 状態の取得・更新の定義(例: queryOptions)。server の route.ts の型だけを import できる。
     │   │   ├── server/
     │   │   │   ├── rules.ts             # 明示された入力だけから判断を返す純粋関数。時計、乱数、DB、HTTP を使わない。
     │   │   │   ├── handler.ts           # load、純粋な計算、save の順に副作用を調整する。業務規則と transport の詳細を置かない。
@@ -85,6 +85,9 @@ dependency-cruiser などで矢印にない import を違反にする想定で�
 ![feature 間の依存](asset/features.svg)
 
 ### feature 内のファイル
+
+client から server への import は禁止する。
+例外は `api.ts` から `route.ts` への型のみの import で、Hono RPC の `AppType` のために許可する。
 
 ![feature 内のファイルの依存](asset/files.svg)
 
