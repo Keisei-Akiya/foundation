@@ -50,9 +50,22 @@ modules/
       domain.test.ts           # 共有の業務概念と不変条件。外部サービスに依存しない。
 packages/
   contracts/                   # 複数の境界で共有するブラウザ安全な契約だけ。ORM、DB、秘密情報を置かない。
-platform/
-  database/                    # DB 接続と transaction の基盤。業務を持たない。
-  auth/                        # 認証の基盤。業務を持たない。
+platform/                      # 業務を持たない横断基盤。業務名、module 名を import しない。
+  database/                    # DB 接続、transaction、テスト用 DB の作成。server 専用。
+  auth/                        # 認証。セッションとトークンの検証、ユーザーの識別。server 専用。
+  authorization/               # 認可の仕組み。権限判定の枠組みだけを置き、業務ごとの権限規則は module に置く。
+  logging/                     # 構造化ログ、相関 ID の伝播。秘密情報や個人情報を出さないマスキングを含む。
+  observability/               # トレース、メトリクス、エラー通知の送出。
+  config/                      # 環境変数の読み込みと型付き検証。秘密情報は server 専用の入口だけで読む。
+  http/                        # HTTP サーバーの共通処理、エラー応答の形式、リクエスト検証の接続。server 専用。
+  http-client/                 # 外部 API 呼び出しの共通処理。タイムアウト、リトライ、認証ヘッダ。
+  errors/                      # 共通のエラー型と Result 型。業務エラーは module に置く。
+  ui/                          # 業務を持たない UI。デザイントークン、ボタンなどの部品、レイアウト、フォーム部品。client 専用。
+  client-runtime/              # client の共通基盤。API クライアントの土台、query 設定、エラー境界、i18n。client 専用。
+  messaging/                   # 非同期処理の基盤。ジョブキュー、イベントの発行と購読の仕組み。業務イベントの定義は module に置く。
+  storage/                     # ファイルやオブジェクトの保存先の抽象。server 専用。
+  clock/                       # 時刻と乱数の取得。副作用の層から使い、純粋な関数へは引数で渡す。
+  test-support/                # テスト用の共通部品。DB の初期化、テスト用ユーザー、fixture の組み立て。本番コードから import しない。
 tooling/                       # 依存境界の検査設定など、開発基盤の設定。
 ```
 
@@ -67,6 +80,13 @@ tooling/                       # 依存境界の検査設定など、開発基�
 - feature 同士は、兄弟の内部実装を import しない。
 - `packages` と `platform` は `modules` に依存しない。
 - e2e は `apps` を起動して外から操作し、他 module の内部を import しない。
+
+platform の各ディレクトリは、実行される場所を明示する。
+`ui/` と `client-runtime/` は client 専用であり、`database/`、`auth/`、`config/` などは server 専用である。
+client から server 専用の platform を import しない。
+platform 同士の依存は一方向にし、循環させない。
+業務の判断が必要になったものは、platform ではなく module に置く。
+全 module が使うとは限らないものは、必要になるまで作らない。
 
 ## 役割の運用規則
 
