@@ -101,7 +101,7 @@ dependency-cruiser などで矢印にない import を違反にする想定で�
 server 状態は取得層(例: TanStack Query)のキャッシュが持ち、`createStore` へ写して二重に持たない。
 UI だけの状態は `createSignal` や `createStore` が持つ。
 
-![状態更新の流れ](asset/state-update.svg)
+![client のファイルの関係](asset/client.svg)
 
 `state.ts` は新しい状態を丸ごと返さず、変更内容を返す。
 Solid の store は setter で差分だけ更新でき、丸ごと作り直すとその利点を失う。
@@ -115,3 +115,11 @@ Solid の store は setter で差分だけ更新でき、丸ごと作り直す�
 - Scott Wlaschin, [Domain Modeling Made Functional の OrderTakingEvolved サンプル](https://github.com/swlaschin/DomainModelingMadeFunctional/tree/master/src/OrderTakingEvolved)。型、API、実装を分けるドメイン設計の例を示す。
 - OpenAI, [Harness engineering](https://openai.com/index/harness-engineering/)。リポジトリの構造、ツール、feedback loopをエージェント開発の環境として扱う事例を紹介する。
 - Anthropic, [Building a C compiler with parallel Claudes](https://www.anthropic.com/research/building-c-compiler)。並行作業でのタスク分担、テスト、調整の経験を報告する。
+- Feature-Sliced Design, [Slices and segments](https://feature-sliced.design/docs/reference/slices-segments)。ui / api / model / lib / config を標準のセグメント名とし、`components` や `hooks` のような技術名だけの命名を避けるよう求める。
+- alan2207, [Bulletproof React の AGENTS.md](https://github.com/alan2207/bulletproof-react/blob/master/AGENTS.md)。feature ごとに api / components / hooks / stores などを持たせ、feature 同士の import を禁じる構成を示す。
+- Juntao Qiu, [Headless Component](https://martinfowler.com/articles/headless-component.html)。非視覚的なロジックと状態管理を取り出し、見た目から分離するパターンを説明する。
+- Kent C. Dodds, [Colocation](https://kentcdodds.com/blog/colocation)。関連するコードをできるだけ近くに置く原則を説明する。
+- SolidJS, [Stores](https://docs.solidjs.com/concepts/stores)。コレクションを作り直さず、setter で差分だけ更新する形を勧める。
+- SolidJS, [Props](https://docs.solidjs.com/concepts/components/props)。props の分割代入はリアクティブ性を壊しうるため推奨しないとする。
+- TanStack, [Query Options (Solid)](https://tanstack.com/query/v5/docs/framework/solid/guides/query-options)。`queryKey` と `queryFn` を `queryOptions` で一か所にまとめる方法を説明する。
+- Hono, [RPC](https://hono.dev/docs/guides/rpc)。server の `AppType` を型として client に共有し、型付きで呼び出す方法を説明する。
