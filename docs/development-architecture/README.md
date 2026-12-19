@@ -23,8 +23,11 @@ modules/
     │   ├── create-a/                    # 利用者が実行する一つの業務操作。業務名はここに置く。
     │   │   ├── contract.ts              # ブラウザ安全な入出力 schema と型。ORM、秘密情報、server 専用の型を置かない。
     │   │   ├── client/
-    │   │   │   ├── ui.tsx               # 表示。業務判断や永続化を置かない。
-    │   │   │   ├── state.ts             # クライアント状態と reducer などの純粋な状態遷移。
+    │   │   │   ├── ui.tsx               # 表示だけ。signal を受けて JSX を返す。通信や業務判断を置かない。
+    │   │   │   ├── view.ts              # 表示用の値への純粋な変換。整形、表示可否の導出。
+    │   │   │   ├── state.ts             # 状態の型と、新しい状態を返す純粋な遷移関数。
+    │   │   │   ├── form.ts              # 入力値の検証と初期値。contract.ts の schema を使う。
+    │   │   │   ├── store.ts             # createSignal、createStore、createResource で state と api を結ぶ。
     │   │   │   └── api.ts               # HTTP 呼び出しや query 連携。DB 操作や業務判断を置かない。
     │   │   ├── server/
     │   │   │   ├── rules.ts             # 明示された入力だけから判断を返す純粋関数。時計、乱数、DB、HTTP を使わない。
@@ -33,7 +36,9 @@ modules/
     │   │   │   └── route.ts             # transport、入力検証、認証、認可、応答。業務判断と DB の詳細を置かない。
     │   │   └── tests/                   # この feature のテスト。実装ディレクトリへ散らさず、ここに集める。
     │   │       ├── rules.test.ts        # 純粋な判断の単体検査。
-    │   │       ├── state.test.ts        # クライアント状態遷移の単体検査。
+    │   │       ├── state.test.ts        # 状態遷移の単体検査。
+    │   │       ├── view.test.ts         # 表示用の変換の単体検査。
+    │   │       ├── form.test.ts         # 入力検証の単体検査。
     │   │       ├── handler.test.ts      # 副作用の調整の検査。
     │   │       ├── persistence.test.ts  # テスト用 DB を使う結合検査。
     │   │       ├── contract.test.ts     # 入出力 schema の検査。
@@ -85,7 +90,7 @@ dependency-cruiser などで矢印にない import を違反にする想定で�
 
 ## 関数型の分け方
 
-純粋な判断は `rules.ts` と `state.ts` に置く。時刻などは引数で受け取る。
+純粋な判断は `rules.ts`、`state.ts`、`view.ts`、`form.ts` に置く。時刻などは引数で受け取る。
 失敗は例外でなく `Result` で返し、状態は判別共用体で表す。
 
 ![リクエストの処理の流れ](asset/flow.svg)
