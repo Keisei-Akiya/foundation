@@ -25,10 +25,10 @@ modules/
     │   │   ├── client/
     │   │   │   ├── ui.tsx               # 表示だけ。signal を受けて JSX を返す。通信や業務判断を置かない。
     │   │   │   ├── view.ts              # 表示用の値への純粋な変換。整形、表示可否の導出。
-    │   │   │   ├── state.ts             # 状態の型と、新しい状態を返す純粋な遷移関数。
+    │   │   │   ├── state.ts             # 状態の型と、何を変えるかを返す純粋関数。
     │   │   │   ├── form.ts              # 入力値の検証と初期値。contract.ts の schema を使う。
-    │   │   │   ├── store.ts             # createSignal、createStore、createResource で state と api を結ぶ。
-    │   │   │   └── api.ts               # HTTP 呼び出しや query 連携。DB 操作や業務判断を置かない。
+    │   │   │   ├── store.ts             # UI だけの状態と、server 状態の取得層(例: TanStack Query)を結ぶ。setter で更新を適用する。
+    │   │   │   └── api.ts               # HTTP 呼び出しと、server 状態の取得・更新の定義(例: queryOptions)。DB 操作や業務判断を置かない。
     │   │   ├── server/
     │   │   │   ├── rules.ts             # 明示された入力だけから判断を返す純粋関数。時計、乱数、DB、HTTP を使わない。
     │   │   │   ├── handler.ts           # load、純粋な計算、save の順に副作用を調整する。業務規則と transport の詳細を置かない。
@@ -96,6 +96,15 @@ dependency-cruiser などで矢印にない import を違反にする想定で�
 ![リクエストの処理の流れ](asset/flow.svg)
 
 `handler.ts` がこの順に呼び、`rules.ts` には値だけを渡す。
+
+状態は2種類に分ける。
+server 状態は取得層(例: TanStack Query)のキャッシュが持ち、`createStore` へ写して二重に持たない。
+UI だけの状態は `createSignal` や `createStore` が持つ。
+
+![状態更新の流れ](asset/state-update.svg)
+
+`state.ts` は新しい状態を丸ごと返さず、変更内容を返す。
+Solid の store は setter で差分だけ更新でき、丸ごと作り直すとその利点を失う。
 
 読み込みと保存の間の競合は純粋性では防げない。transaction、楽観ロック、DB 制約で守る。
 
