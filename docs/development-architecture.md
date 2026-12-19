@@ -48,14 +48,12 @@ modules/
           handler.test.ts      # 副作用の調整の検査。
           persistence.test.ts  # テスト用 DB を使う結合検査。
           contract.test.ts     # 入出力 schema の検査。
+          e2e.spec.ts          # この feature の利用者操作を、実ブラウザ、実 API、テスト用 DB で通して検査する。
 packages/
   contracts/                   # 複数の境界で共有するブラウザ安全な契約だけ。ORM、DB、秘密情報を置かない。
 platform/
   database/                    # DB 接続と transaction の基盤。業務を持たない。
   auth/                        # 認証の基盤。業務を持たない。
-e2e/                           # プロジェクト全体の利用者シナリオ検査。
-  <scenario>/                  # シナリオ名はディレクトリに置く。module の内部は import せず、公開された面だけを使う。
-    scenario.spec.ts           # 実ブラウザ、実 API、テスト用 DB を対象にする。主要な経路だけに絞る。
 tooling/                       # 依存境界の検査設定など、開発基盤の設定。
 ```
 
@@ -65,11 +63,11 @@ tooling/                       # 依存境界の検査設定など、開発基�
 依存方向は次のとおりとする。
 
 - `apps` は `modules` の `client.ts` と `server.ts` を使い、`platform` と `packages` を使える。
-- `modules` は `platform` と `packages` を使える。`apps` と `e2e` には依存しない。
+- `modules` は `platform` と `packages` を使える。`apps` には依存しない。
 - module 同士は、公開された `client.ts` と `server.ts` だけを通して使う。他 module の `features`、`database`、`domain.ts` を import しない。
 - feature 同士は、兄弟の内部実装を import しない。
 - `packages` と `platform` は `modules` に依存しない。
-- `e2e` は `apps` を起動して外から操作する。
+- e2e は `apps` を起動して外から操作し、他 module の内部を import しない。
 
 ## 役割の運用規則
 
@@ -89,12 +87,12 @@ feature の `persistence.ts` は、所有 module のテーブル定義を使う�
 ## テストの置き場所
 
 テストは module 直下の `tests/` に集め、実装ファイルの隣に置かない。
-プロジェクト全体の利用者シナリオは、最上位の `e2e/` に置く。
+e2e も feature の `tests/features/<feature>/` に置く。
 
 - 単体検査: `rules.ts` と `state.ts` の純粋な判断を、DB やモックなしで検査する。数の中心はここに置く。
 - 結合検査: `handler.ts` と `persistence.ts` を、テスト用 DB とともに検査する。
 - 契約検査: `contract.ts` の入出力 schema を検査する。
-- e2e: 主要な利用者シナリオだけを、実ブラウザ、実 API、テスト用 DB で検査する。feature 単位では作らず、数を絞る。
+- e2e: feature の利用者操作を、実ブラウザ、実 API、テスト用 DB で通して検査する。主要な経路を持つ feature に絞り、単体検査で足りるものには作らない。
 
 worktree ごとに port と DB を分離し、e2e を並列に実行しても干渉しないようにする。
 
