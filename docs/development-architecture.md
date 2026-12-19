@@ -12,7 +12,7 @@ apps/
 ├── web/                                 # client の組み立てだけを行う。業務判断を置かない。
 └── api/                                 # server の組み立てだけを行う。業務判断を置かない。
 modules/
-└── orders/                              # 業務上の能力と、そのデータ・不変条件の所有境界。
+└── module-a/                            # 業務上の能力と、そのデータ・不変条件の所有境界。
     ├── domain.ts                        # module 共有の純粋な業務概念と不変条件。I/O、UI、HTTP、DB、feature を import しない。
     ├── database/
     │   ├── tables.ts                    # この module が所有するテーブル定義。他 module は直接参照しない。
@@ -20,24 +20,25 @@ modules/
     ├── client.ts                        # 他 module や apps へ公開する client 側の入口。server を再公開しない。
     ├── server.ts                        # 他 module や apps へ公開する server 側の入口。client を再公開しない。
     ├── features/
-    │   └── cancel-order/                # 利用者が実行する一つの業務操作。業務名はここに置く。
-    │       ├── contract.ts              # ブラウザ安全な入出力 schema と型。ORM、秘密情報、server 専用の型を置かない。
-    │       ├── client/
-    │       │   ├── ui.tsx               # 表示。業務判断や永続化を置かない。
-    │       │   ├── state.ts             # クライアント状態と reducer などの純粋な状態遷移。
-    │       │   └── api.ts               # HTTP 呼び出しや query 連携。DB 操作や業務判断を置かない。
-    │       ├── server/
-    │       │   ├── rules.ts             # 明示された入力だけから判断を返す純粋関数。時計、乱数、DB、HTTP を使わない。
-    │       │   ├── handler.ts           # load、純粋な計算、save の順に副作用を調整する。業務規則と transport の詳細を置かない。
-    │       │   ├── persistence.ts       # database/tables.ts を使う SQL や ORM の読書きと変換。業務操作の可否を判断しない。
-    │       │   └── route.ts             # transport、入力検証、認証、認可、応答。業務判断と DB の詳細を置かない。
-    │       └── tests/                   # この feature のテスト。実装ディレクトリへ散らさず、ここに集める。
-    │           ├── rules.test.ts        # 純粋な判断の単体検査。
-    │           ├── state.test.ts        # クライアント状態遷移の単体検査。
-    │           ├── handler.test.ts      # 副作用の調整の検査。
-    │           ├── persistence.test.ts  # テスト用 DB を使う結合検査。
-    │           ├── contract.test.ts     # 入出力 schema の検査。
-    │           └── e2e.spec.ts          # この feature の利用者操作を、実ブラウザ、実 API、テスト用 DB で通して検査する。
+    │   ├── create-a/                    # 利用者が実行する一つの業務操作。業務名はここに置く。
+    │   │   ├── contract.ts              # ブラウザ安全な入出力 schema と型。ORM、秘密情報、server 専用の型を置かない。
+    │   │   ├── client/
+    │   │   │   ├── ui.tsx               # 表示。業務判断や永続化を置かない。
+    │   │   │   ├── state.ts             # クライアント状態と reducer などの純粋な状態遷移。
+    │   │   │   └── api.ts               # HTTP 呼び出しや query 連携。DB 操作や業務判断を置かない。
+    │   │   ├── server/
+    │   │   │   ├── rules.ts             # 明示された入力だけから判断を返す純粋関数。時計、乱数、DB、HTTP を使わない。
+    │   │   │   ├── handler.ts           # load、純粋な計算、save の順に副作用を調整する。業務規則と transport の詳細を置かない。
+    │   │   │   ├── persistence.ts       # database/tables.ts を使う SQL や ORM の読書きと変換。業務操作の可否を判断しない。
+    │   │   │   └── route.ts             # transport、入力検証、認証、認可、応答。業務判断と DB の詳細を置かない。
+    │   │   └── tests/                   # この feature のテスト。実装ディレクトリへ散らさず、ここに集める。
+    │   │       ├── rules.test.ts        # 純粋な判断の単体検査。
+    │   │       ├── state.test.ts        # クライアント状態遷移の単体検査。
+    │   │       ├── handler.test.ts      # 副作用の調整の検査。
+    │   │       ├── persistence.test.ts  # テスト用 DB を使う結合検査。
+    │   │       ├── contract.test.ts     # 入出力 schema の検査。
+    │   │       └── e2e.spec.ts          # この feature の利用者操作を、実ブラウザ、実 API、テスト用 DB で通して検査する。
+    │   └── read-a/                      # create-a と同じ構造。必要な役割のファイルだけを置く。
     └── tests/                           # module 共有の検査だけ。feature のテストは各 feature の tests/ に置く。
         └── domain.test.ts               # 共有の業務概念と不変条件。外部サービスに依存しない。
 packages/
@@ -95,15 +96,15 @@ graph TD
 
 ```mermaid
 graph LR
-  subgraph orders["modules/orders"]
+  subgraph ma["modules/module-a"]
     oc["client.ts"]
     os["server.ts"]
-    ofa["features/cancel-order"]
-    ofb["features/place-order"]
+    ofa["features/create-a"]
+    ofb["features/read-a"]
     od["domain.ts"]
     odb["database/tables.ts"]
   end
-  subgraph billing["modules/billing"]
+  subgraph mb["modules/module-b"]
     bs["server.ts"]
     bf["features/*"]
     bdb["database/tables.ts"]
