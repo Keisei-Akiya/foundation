@@ -6,6 +6,7 @@ ECCからHermesへのhook移植、アダプター、スキル、テスト、ド�
 対応範囲の根拠は `adapters/hermes/hooks/INVENTORY.md` のECC 27 registration調査を参照。
 調査時の全件を移植したとは主張しない。
 Rust、Python、uv などの言語の役割と選ぶ理由は [技術選定](docs/technology-selection.md) を参照。
+アプリケーション開発の構成指針は [開発アーキテクチャ](docs/development-architecture/README.md) を参照。
 
 ## インストール
 
