@@ -5,67 +5,98 @@
 これはアプリケーション開発向けの設計提案であり、foundation 自体の再構成を指示しない。
 ここに示す構成や命名を唯一の正解とはしない。
 
-## module と feature を分ける
+## プロジェクト全体の構成
 
-module は業務上の能力と、その能力が所有するデータや不変条件をまとめる境界である。
-feature は利用者が実行する一つの業務操作であり、必要な client、server、永続化の処理を同じ feature に置く。
-たとえば注文の取消しは `orders` module の `cancel-order` feature として配置する。
-
+プロジェクト全体は、薄い組み立て層、業務を持つ module、横断基盤、共有契約、全体検査に分ける。
 業務名はディレクトリ名に置く。
-役割が固定されたファイル名を使い、feature 名や処理名をファイル名に重ねない。
+ファイル名は役割が固定されたものだけを使い、feature 名や処理名を重ねない。
 `cancel-order.handler.ts` や `refund-amount.ts` のような業務名入りのファイル名は使わない。
 型や関数の識別子には、必要に応じて業務名を使う。
 
+各行の `#` 以降は、そのファイルやディレクトリの役割と、置かないものである。
+
 ```text
+apps/
+  web/                         # client の組み立てだけを行う。業務判断を置かない。
+  api/                         # server の組み立てだけを行う。業務判断を置かない。
 modules/
-  orders/
-    domain.ts
-    domain.test.ts
+  orders/                      # 業務上の能力と、そのデータ・不変条件の所有境界。
+    domain.ts                  # module 共有の純粋な業務概念と不変条件。I/O、UI、HTTP、DB、feature を import しない。
+    database/
+      tables.ts                # この module が所有するテーブル定義。他 module は直接参照しない。
+      migrations/              # この module のテーブルの migration。
+    client.ts                  # 他 module や apps へ公開する client 側の入口。server を再公開しない。
+    server.ts                  # 他 module や apps へ公開する server 側の入口。client を再公開しない。
     features/
-      cancel-order/
-        contract.ts
+      cancel-order/            # 利用者が実行する一つの業務操作。業務名はここに置く。
+        contract.ts            # ブラウザ安全な入出力 schema と型。ORM、秘密情報、server 専用の型を置かない。
         client/
-          ui.tsx
-          state.ts
-          api.ts
+          ui.tsx               # 表示。業務判断や永続化を置かない。
+          state.ts             # クライアント状態と reducer などの純粋な状態遷移。
+          api.ts               # HTTP 呼び出しや query 連携。DB 操作や業務判断を置かない。
         server/
-          rules.ts
-          handler.ts
-          persistence.ts
-          route.ts
-          rules.test.ts
-          handler.test.ts
-          persistence.test.ts
+          rules.ts             # 明示された入力だけから判断を返す純粋関数。時計、乱数、DB、HTTP を使わない。
+          handler.ts           # load、純粋な計算、save の順に副作用を調整する。業務規則と transport の詳細を置かない。
+          persistence.ts       # database/tables.ts を使う SQL や ORM の読書きと変換。業務操作の可否を判断しない。
+          route.ts             # transport、入力検証、認証、認可、応答。業務判断と DB の詳細を置かない。
+    tests/                     # module のテスト。実装側の構成を鏡写しにし、実装ディレクトリへ散らさない。
+      domain.test.ts           # 共有の業務概念と不変条件。外部サービスに依存しない。
+      features/
+        cancel-order/
+          rules.test.ts        # 純粋な判断の単体検査。
+          state.test.ts        # クライアント状態遷移の単体検査。
+          handler.test.ts      # 副作用の調整の検査。
+          persistence.test.ts  # テスト用 DB を使う結合検査。
+          contract.test.ts     # 入出力 schema の検査。
+packages/
+  contracts/                   # 複数の境界で共有するブラウザ安全な契約だけ。ORM、DB、秘密情報を置かない。
+platform/
+  database/                    # DB 接続と transaction の基盤。業務を持たない。
+  auth/                        # 認証の基盤。業務を持たない。
+e2e/                           # プロジェクト全体の利用者シナリオ検査。
+  <scenario>/                  # シナリオ名はディレクトリに置く。module の内部は import せず、公開された面だけを使う。
+    scenario.spec.ts           # 実ブラウザ、実 API、テスト用 DB を対象にする。主要な経路だけに絞る。
+tooling/                       # 依存境界の検査設定など、開発基盤の設定。
 ```
 
 これは配置例であり、すべての feature に全ファイルを作る必要はない。
 必要な役割のファイルだけを追加する。
 
-## ファイルの役割を保つ
+依存方向は次のとおりとする。
 
-| ファイル | 役割 | 置かないもの |
-| --- | --- | --- |
-| `domain.ts` | module 内で共有する純粋な業務概念と不変条件を定義する。 | I/O、UI、HTTP、DB、feature 固有処理を置かない。 |
-| `domain.test.ts` | module の共有業務概念と不変条件を検査する。 | 外部サービスに依存しない。 |
-| `contract.ts` | feature のブラウザ安全な入出力 schema と型を定義する。 | ORM、秘密情報、server 専用の実装を置かない。 |
-| `client/ui.tsx` | feature の表示を定義する。 | 業務判断や永続化を置かない。 |
-| `client/state.ts` | クライアント状態と reducer などの状態遷移を定義する。 | server 専用コードや秘密情報を置かない。 |
-| `client/api.ts` | HTTP 呼び出しや query 連携を行う。 | DB 操作やserver専用の業務判断を置かない。 |
-| `server/rules.ts` | 明示された入力だけから業務上の判断を返す純粋関数を定義する。 | 時計、乱数、DB、HTTPなどの隠れた入力を使わない。 |
-| `server/handler.ts` | load、純粋な計算、save の順に副作用を調整する。 | transport 固有の検証や応答形式を扱わない。 |
-| `server/persistence.ts` | SQLやORMによる読書きと、DB表現との変換を行う。 | 業務操作の可否を判断しない。 |
-| `server/route.ts` | transport、入力検証、認証、認可、応答の境界を担う。 | 業務判断やDB実装の詳細を扱わない。 |
-| `*.test.ts` | 対応する役割の振る舞いを検査する。 | 実装詳細に結びついた過剰な検査をしない。 |
+- `apps` は `modules` の `client.ts` と `server.ts` を使い、`platform` と `packages` を使える。
+- `modules` は `platform` と `packages` を使える。`apps` と `e2e` には依存しない。
+- module 同士は、公開された `client.ts` と `server.ts` だけを通して使う。他 module の `features`、`database`、`domain.ts` を import しない。
+- feature 同士は、兄弟の内部実装を import しない。
+- `packages` と `platform` は `modules` に依存しない。
+- `e2e` は `apps` を起動して外から操作する。
+
+## 役割の運用規則
 
 module 全体で共有する純粋な概念だけを `domain.ts` に置く。
-`domain.ts` は I/O、UI、HTTP、DB、feature を import しない。
 feature の処理をすべて `domain.ts` に集めない。
 特定の操作だけで使う規則は、その feature の `server/rules.ts` に置く。
 時刻などの変化する値は引数で渡し、同じ入力には同じ判断を返す。
 
+テーブル定義は module 直下の `database/` に置き、その module が所有する。
+feature の `persistence.ts` は、所有 module のテーブル定義を使う。
+他 module のテーブルは直接読み書きせず、公開された `server.ts` を通す。
+
 `handler.ts` は副作用を含む調整役である。
 関数を依存として注入しても、副作用を含む handler を純粋関数とは呼ばない。
 純粋性は関数の境界で判断し、依存注入の有無で判断しない。
+
+## テストの置き場所
+
+テストは module 直下の `tests/` に集め、実装ファイルの隣に置かない。
+プロジェクト全体の利用者シナリオは、最上位の `e2e/` に置く。
+
+- 単体検査: `rules.ts` と `state.ts` の純粋な判断を、DB やモックなしで検査する。数の中心はここに置く。
+- 結合検査: `handler.ts` と `persistence.ts` を、テスト用 DB とともに検査する。
+- 契約検査: `contract.ts` の入出力 schema を検査する。
+- e2e: 主要な利用者シナリオだけを、実ブラウザ、実 API、テスト用 DB で検査する。feature 単位では作らず、数を絞る。
+
+worktree ごとに port と DB を分離し、e2e を並列に実行しても干渉しないようにする。
 
 ## 関数型の観点で feature の中を分ける
 
