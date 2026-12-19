@@ -69,26 +69,26 @@ dependency-cruiser などで矢印にない import を違反にする想定で�
 
 ### 層
 
-![層の依存](assets/layers.svg)
+![層の依存](asset/layers.svg)
 
 ### module 間
 
-![module 間の依存](assets/modules.svg)
+![module 間の依存](asset/modules.svg)
 
 ### feature 間
 
-![feature 間の依存](assets/features.svg)
+![feature 間の依存](asset/features.svg)
 
 ### feature 内のファイル
 
-![feature 内のファイルの依存](assets/files.svg)
+![feature 内のファイルの依存](asset/files.svg)
 
 ## 関数型の分け方
 
 純粋な判断は `rules.ts` と `state.ts` に置く。時刻などは引数で受け取る。
 失敗は例外でなく `Result` で返し、状態は判別共用体で表す。
 
-![リクエストの処理の流れ](assets/flow.svg)
+![リクエストの処理の流れ](asset/flow.svg)
 
 `handler.ts` がこの順に呼び、`rules.ts` には値だけを渡す。
 
