@@ -17,56 +17,56 @@
 
 ```text
 apps/
-  web/                         # client の組み立てだけを行う。業務判断を置かない。
-  api/                         # server の組み立てだけを行う。業務判断を置かない。
+├── web/                                 # client の組み立てだけを行う。業務判断を置かない。
+└── api/                                 # server の組み立てだけを行う。業務判断を置かない。
 modules/
-  orders/                      # 業務上の能力と、そのデータ・不変条件の所有境界。
-    domain.ts                  # module 共有の純粋な業務概念と不変条件。I/O、UI、HTTP、DB、feature を import しない。
-    database/
-      tables.ts                # この module が所有するテーブル定義。他 module は直接参照しない。
-      migrations/              # この module のテーブルの migration。
-    client.ts                  # 他 module や apps へ公開する client 側の入口。server を再公開しない。
-    server.ts                  # 他 module や apps へ公開する server 側の入口。client を再公開しない。
-    features/
-      cancel-order/            # 利用者が実行する一つの業務操作。業務名はここに置く。
-        contract.ts            # ブラウザ安全な入出力 schema と型。ORM、秘密情報、server 専用の型を置かない。
-        client/
-          ui.tsx               # 表示。業務判断や永続化を置かない。
-          state.ts             # クライアント状態と reducer などの純粋な状態遷移。
-          api.ts               # HTTP 呼び出しや query 連携。DB 操作や業務判断を置かない。
-        server/
-          rules.ts             # 明示された入力だけから判断を返す純粋関数。時計、乱数、DB、HTTP を使わない。
-          handler.ts           # load、純粋な計算、save の順に副作用を調整する。業務規則と transport の詳細を置かない。
-          persistence.ts       # database/tables.ts を使う SQL や ORM の読書きと変換。業務操作の可否を判断しない。
-          route.ts             # transport、入力検証、認証、認可、応答。業務判断と DB の詳細を置かない。
-        tests/                 # この feature のテスト。実装ディレクトリへ散らさず、ここに集める。
-          rules.test.ts        # 純粋な判断の単体検査。
-          state.test.ts        # クライアント状態遷移の単体検査。
-          handler.test.ts      # 副作用の調整の検査。
-          persistence.test.ts  # テスト用 DB を使う結合検査。
-          contract.test.ts     # 入出力 schema の検査。
-          e2e.spec.ts          # この feature の利用者操作を、実ブラウザ、実 API、テスト用 DB で通して検査する。
-    tests/                     # module 共有の検査だけ。feature のテストは各 feature の tests/ に置く。
-      domain.test.ts           # 共有の業務概念と不変条件。外部サービスに依存しない。
+└── orders/                              # 業務上の能力と、そのデータ・不変条件の所有境界。
+    ├── domain.ts                        # module 共有の純粋な業務概念と不変条件。I/O、UI、HTTP、DB、feature を import しない。
+    ├── database/
+    │   ├── tables.ts                    # この module が所有するテーブル定義。他 module は直接参照しない。
+    │   └── migrations/                  # この module のテーブルの migration。
+    ├── client.ts                        # 他 module や apps へ公開する client 側の入口。server を再公開しない。
+    ├── server.ts                        # 他 module や apps へ公開する server 側の入口。client を再公開しない。
+    ├── features/
+    │   └── cancel-order/                # 利用者が実行する一つの業務操作。業務名はここに置く。
+    │       ├── contract.ts              # ブラウザ安全な入出力 schema と型。ORM、秘密情報、server 専用の型を置かない。
+    │       ├── client/
+    │       │   ├── ui.tsx               # 表示。業務判断や永続化を置かない。
+    │       │   ├── state.ts             # クライアント状態と reducer などの純粋な状態遷移。
+    │       │   └── api.ts               # HTTP 呼び出しや query 連携。DB 操作や業務判断を置かない。
+    │       ├── server/
+    │       │   ├── rules.ts             # 明示された入力だけから判断を返す純粋関数。時計、乱数、DB、HTTP を使わない。
+    │       │   ├── handler.ts           # load、純粋な計算、save の順に副作用を調整する。業務規則と transport の詳細を置かない。
+    │       │   ├── persistence.ts       # database/tables.ts を使う SQL や ORM の読書きと変換。業務操作の可否を判断しない。
+    │       │   └── route.ts             # transport、入力検証、認証、認可、応答。業務判断と DB の詳細を置かない。
+    │       └── tests/                   # この feature のテスト。実装ディレクトリへ散らさず、ここに集める。
+    │           ├── rules.test.ts        # 純粋な判断の単体検査。
+    │           ├── state.test.ts        # クライアント状態遷移の単体検査。
+    │           ├── handler.test.ts      # 副作用の調整の検査。
+    │           ├── persistence.test.ts  # テスト用 DB を使う結合検査。
+    │           ├── contract.test.ts     # 入出力 schema の検査。
+    │           └── e2e.spec.ts          # この feature の利用者操作を、実ブラウザ、実 API、テスト用 DB で通して検査する。
+    └── tests/                           # module 共有の検査だけ。feature のテストは各 feature の tests/ に置く。
+        └── domain.test.ts               # 共有の業務概念と不変条件。外部サービスに依存しない。
 packages/
-  contracts/                   # 複数の境界で共有するブラウザ安全な契約だけ。ORM、DB、秘密情報を置かない。
-platform/                      # 業務を持たない横断基盤。業務名、module 名を import しない。
-  database/                    # DB 接続、transaction、テスト用 DB の作成。server 専用。
-  auth/                        # 認証。セッションとトークンの検証、ユーザーの識別。server 専用。
-  authorization/               # 認可の仕組み。権限判定の枠組みだけを置き、業務ごとの権限規則は module に置く。
-  logging/                     # 構造化ログ、相関 ID の伝播。秘密情報や個人情報を出さないマスキングを含む。
-  observability/               # トレース、メトリクス、エラー通知の送出。
-  config/                      # 環境変数の読み込みと型付き検証。秘密情報は server 専用の入口だけで読む。
-  http/                        # HTTP サーバーの共通処理、エラー応答の形式、リクエスト検証の接続。server 専用。
-  http-client/                 # 外部 API 呼び出しの共通処理。タイムアウト、リトライ、認証ヘッダ。
-  errors/                      # 共通のエラー型と Result 型。業務エラーは module に置く。
-  ui/                          # 業務を持たない UI。デザイントークン、ボタンなどの部品、レイアウト、フォーム部品。client 専用。
-  client-runtime/              # client の共通基盤。API クライアントの土台、query 設定、エラー境界、i18n。client 専用。
-  messaging/                   # 非同期処理の基盤。ジョブキュー、イベントの発行と購読の仕組み。業務イベントの定義は module に置く。
-  storage/                     # ファイルやオブジェクトの保存先の抽象。server 専用。
-  clock/                       # 時刻と乱数の取得。副作用の層から使い、純粋な関数へは引数で渡す。
-  test-support/                # テスト用の共通部品。DB の初期化、テスト用ユーザー、fixture の組み立て。本番コードから import しない。
-tooling/                       # 依存境界の検査設定など、開発基盤の設定。
+└── contracts/                           # 複数の境界で共有するブラウザ安全な契約だけ。ORM、DB、秘密情報を置かない。
+platform/                                # 業務を持たない横断基盤。業務名、module 名を import しない。
+├── database/                            # DB 接続、transaction、テスト用 DB の作成。server 専用。
+├── auth/                                # 認証。セッションとトークンの検証、ユーザーの識別。server 専用。
+├── authorization/                       # 認可の仕組み。権限判定の枠組みだけを置き、業務ごとの権限規則は module に置く。
+├── logging/                             # 構造化ログ、相関 ID の伝播。秘密情報や個人情報を出さないマスキングを含む。
+├── observability/                       # トレース、メトリクス、エラー通知の送出。
+├── config/                              # 環境変数の読み込みと型付き検証。秘密情報は server 専用の入口だけで読む。
+├── http/                                # HTTP サーバーの共通処理、エラー応答の形式、リクエスト検証の接続。server 専用。
+├── http-client/                         # 外部 API 呼び出しの共通処理。タイムアウト、リトライ、認証ヘッダ。
+├── errors/                              # 共通のエラー型と Result 型。業務エラーは module に置く。
+├── ui/                                  # 業務を持たない UI。デザイントークン、ボタンなどの部品、レイアウト、フォーム部品。client 専用。
+├── client-runtime/                      # client の共通基盤。API クライアントの土台、query 設定、エラー境界、i18n。client 専用。
+├── messaging/                           # 非同期処理の基盤。ジョブキュー、イベントの発行と購読の仕組み。業務イベントの定義は module に置く。
+├── storage/                             # ファイルやオブジェクトの保存先の抽象。server 専用。
+├── clock/                               # 時刻と乱数の取得。副作用の層から使い、純粋な関数へは引数で渡す。
+└── test-support/                        # テスト用の共通部品。DB の初期化、テスト用ユーザー、fixture の組み立て。本番コードから import しない。
+tooling/                                 # 依存境界の検査設定など、開発基盤の設定。
 ```
 
 これは配置例であり、すべての feature に全ファイルを作る必要はない。
