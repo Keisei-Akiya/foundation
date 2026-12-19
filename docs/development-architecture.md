@@ -132,6 +132,108 @@ feature の内側は、純粋な層と副作用の層に分ける。
 この構成は、`rules.ts` を DB やモックなしで単体検査できる点が利点になる。
 読み込みと保存の間の競合は純粋性では防げないため、後述のとおり transaction や制約で守る。
 
+## 依存関係のグラフ
+
+dependency-cruiser などの依存検査ツールで、次のグラフの矢印にない import を違反として検出する。
+矢印は「import する側から、される側」を表す。
+これは設計上の推奨であり、検査設定が導入済みという意味ではない。
+
+### 層の依存
+
+```mermaid
+graph TD
+  apps["apps/web, apps/api"]
+  modules["modules/*"]
+  platform["platform/*"]
+  packages["packages/contracts"]
+  apps --> modules
+  apps --> platform
+  apps --> packages
+  modules --> platform
+  modules --> packages
+  platform -.->|禁止| modules
+  packages -.->|禁止| modules
+  modules -.->|禁止| apps
+```
+
+### module 間と feature 間の依存
+
+```mermaid
+graph LR
+  subgraph orders["modules/orders"]
+    oc["client.ts"]
+    os["server.ts"]
+    ofa["features/cancel-order"]
+    ofb["features/place-order"]
+    od["domain.ts"]
+    odb["database/tables.ts"]
+  end
+  subgraph billing["modules/billing"]
+    bs["server.ts"]
+    bf["features/*"]
+    bdb["database/tables.ts"]
+  end
+  oc --> ofa
+  oc --> ofb
+  os --> ofa
+  os --> ofb
+  ofa --> od
+  ofb --> od
+  ofa --> odb
+  ofb --> odb
+  ofa --> bs
+  bs --> bf
+  bf --> bdb
+  ofa -.->|禁止| ofb
+  ofa -.->|禁止| bdb
+  ofa -.->|禁止| bf
+```
+
+### feature 内のファイル依存
+
+```mermaid
+graph TD
+  subgraph client["client"]
+    ui["ui.tsx"]
+    state["state.ts"]
+    api["api.ts"]
+  end
+  subgraph server["server"]
+    route["route.ts"]
+    handler["handler.ts"]
+    rules["rules.ts"]
+    persistence["persistence.ts"]
+  end
+  contract["contract.ts"]
+  domain["../../domain.ts"]
+  tables["../../database/tables.ts"]
+  ui --> state
+  ui --> api
+  ui --> contract
+  state --> contract
+  api --> contract
+  route --> handler
+  route --> contract
+  handler --> rules
+  handler --> persistence
+  handler --> contract
+  rules --> domain
+  persistence --> tables
+  persistence --> domain
+  client -.->|禁止| server
+  rules -.->|禁止| persistence
+  rules -.->|禁止| handler
+```
+
+検査で守る規則は次のとおりである。
+
+- `client` は `server` を import しない。
+- `rules.ts` と `state.ts` は `persistence.ts`、`handler.ts`、`api.ts`、DB、HTTP を import しない。
+- `domain.ts` と `contract.ts` は他のどのファイルも import しない。
+- 他 module のファイルは、公開された `client.ts` と `server.ts` 以外を import しない。
+- 兄弟 feature のファイルを import しない。
+- 循環依存を作らない。
+
 ## 依存方向を守る
 
 client は `server` を直接または推移的にimportしない。
