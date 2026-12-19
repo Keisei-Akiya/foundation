@@ -39,16 +39,15 @@ modules/
           handler.ts           # load、純粋な計算、save の順に副作用を調整する。業務規則と transport の詳細を置かない。
           persistence.ts       # database/tables.ts を使う SQL や ORM の読書きと変換。業務操作の可否を判断しない。
           route.ts             # transport、入力検証、認証、認可、応答。業務判断と DB の詳細を置かない。
-    tests/                     # module のテスト。実装側の構成を鏡写しにし、実装ディレクトリへ散らさない。
-      domain.test.ts           # 共有の業務概念と不変条件。外部サービスに依存しない。
-      features/
-        cancel-order/
+        tests/                 # この feature のテスト。実装ディレクトリへ散らさず、ここに集める。
           rules.test.ts        # 純粋な判断の単体検査。
           state.test.ts        # クライアント状態遷移の単体検査。
           handler.test.ts      # 副作用の調整の検査。
           persistence.test.ts  # テスト用 DB を使う結合検査。
           contract.test.ts     # 入出力 schema の検査。
           e2e.spec.ts          # この feature の利用者操作を、実ブラウザ、実 API、テスト用 DB で通して検査する。
+    tests/                     # module 共有の検査だけ。feature のテストは各 feature の tests/ に置く。
+      domain.test.ts           # 共有の業務概念と不変条件。外部サービスに依存しない。
 packages/
   contracts/                   # 複数の境界で共有するブラウザ安全な契約だけ。ORM、DB、秘密情報を置かない。
 platform/
@@ -86,8 +85,9 @@ feature の `persistence.ts` は、所有 module のテーブル定義を使う�
 
 ## テストの置き場所
 
-テストは module 直下の `tests/` に集め、実装ファイルの隣に置かない。
-e2e も feature の `tests/features/<feature>/` に置く。
+feature のテストは、その feature の `tests/` に集め、実装ファイルの隣に置かない。
+e2e も同じ `tests/` に置く。
+module 共有の `domain.ts` のテストだけは、module 直下の `tests/` に置く。
 
 - 単体検査: `rules.ts` と `state.ts` の純粋な判断を、DB やモックなしで検査する。数の中心はここに置く。
 - 結合検査: `handler.ts` と `persistence.ts` を、テスト用 DB とともに検査する。
