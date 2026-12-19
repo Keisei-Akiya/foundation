@@ -69,117 +69,28 @@ dependency-cruiser などで矢印にない import を違反にする想定で�
 
 ### 層
 
-```mermaid
-graph TD
-  apps["apps/web, apps/api"]
-  modules["modules/*"]
-  subgraph platform["platform/*"]
-    pc["client 専用: ui, client-runtime"]
-    ps["server 専用: database, auth, authorization, config, http, storage"]
-    pb["共通: logging, observability, errors, clock, messaging, http-client"]
-  end
-  packages["packages/contracts"]
-  apps --> modules
-  apps --> platform
-  apps --> packages
-  modules --> platform
-  modules --> packages
-  pc --> pb
-  ps --> pb
-  pc -.->|禁止| ps
-  platform -.->|禁止| modules
-  packages -.->|禁止| modules
-  modules -.->|禁止| apps
-```
+![層の依存](assets/layers.svg)
 
-### module と feature
+### module 間
 
-```mermaid
-graph LR
-  subgraph ma["modules/module-a"]
-    oc["client.ts"]
-    os["server.ts"]
-    ofa["features/create-a"]
-    ofb["features/read-a"]
-    od["domain.ts"]
-    odb["database/tables.ts"]
-  end
-  subgraph mb["modules/module-b"]
-    bs["server.ts"]
-    bf["features/*"]
-    bdb["database/tables.ts"]
-  end
-  oc --> ofa
-  oc --> ofb
-  os --> ofa
-  os --> ofb
-  ofa --> od
-  ofb --> od
-  ofa --> odb
-  ofb --> odb
-  ofa --> bs
-  bs --> bf
-  bf --> bdb
-  ofa -.->|禁止| ofb
-  ofa -.->|禁止| bdb
-  ofa -.->|禁止| bf
-```
+![module 間の依存](assets/modules.svg)
+
+### feature 間
+
+![feature 間の依存](assets/features.svg)
 
 ### feature 内のファイル
 
-```mermaid
-graph TD
-  subgraph client["client"]
-    ui["ui.tsx"]
-    state["state.ts"]
-    api["api.ts"]
-  end
-  subgraph server["server"]
-    route["route.ts"]
-    handler["handler.ts"]
-    rules["rules.ts"]
-    persistence["persistence.ts"]
-  end
-  contract["contract.ts"]
-  domain["../../domain.ts"]
-  tables["../../database/tables.ts"]
-  ui --> state
-  ui --> api
-  ui --> contract
-  state --> contract
-  api --> contract
-  route --> handler
-  route --> contract
-  handler --> rules
-  handler --> persistence
-  handler --> contract
-  rules --> domain
-  persistence --> tables
-  persistence --> domain
-  client -.->|禁止| server
-  rules -.->|禁止| persistence
-  rules -.->|禁止| handler
-```
+![feature 内のファイルの依存](assets/files.svg)
 
 ## 関数型の分け方
 
 純粋な判断は `rules.ts` と `state.ts` に置く。時刻などは引数で受け取る。
 失敗は例外でなく `Result` で返し、状態は判別共用体で表す。
 
-```mermaid
-graph LR
-  req["リクエスト"] --> route["route.ts<br/>検証・認可"]
-  route --> load["persistence.ts<br/>読む"]
-  load --> rules["rules.ts<br/>純粋な判断"]
-  rules --> save["persistence.ts<br/>条件付きで書く"]
-  save --> res["応答"]
-  classDef pure fill:#d4f4dd,stroke:#2d7a46
-  classDef effect fill:#fde2e2,stroke:#b03a3a
-  class rules pure
-  class route,load,save effect
-```
+![リクエストの処理の流れ](assets/flow.svg)
 
-緑は純粋、赤は副作用。`handler.ts` が赤の順序を組み立て、緑には値だけを渡す。
+`handler.ts` がこの順に呼び、`rules.ts` には値だけを渡す。
 
 読み込みと保存の間の競合は純粋性では防げない。transaction、楽観ロック、DB 制約で守る。
 
