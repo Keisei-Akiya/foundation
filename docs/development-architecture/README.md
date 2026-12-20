@@ -88,8 +88,8 @@ dependency-cruiser などで矢印にない import を違反にする想定で�
 
 ### feature 内のファイル
 
-client から server への import は禁止する。
-例外は `api.ts` から `route.ts` への型のみの import で、Hono RPC の `AppType` のために許可する。
+図にある矢印だけを許可し、ない import はすべて違反とする。
+client から server へ許すのは、`api.ts` から `route.ts` への型のみの import だけで、Hono RPC の `AppType` のためである。
 
 ![feature 内のファイルの依存](asset/files.svg)
 
