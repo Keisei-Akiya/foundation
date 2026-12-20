@@ -28,7 +28,7 @@ modules/
     │   │   │   ├── state.ts             # 状態の型と、何を変えるかを返す純粋関数。
     │   │   │   ├── form.ts              # 入力値の検証と初期値。contract.ts の schema を使う。
     │   │   │   ├── store.ts             # UI だけの状態と、server 状態の取得層(例: TanStack Query)を結ぶ。setter で更新を適用する。
-    │   │   │   └── api.ts               # HTTP 呼び出しと、server 状態の取得・更新の定義(例: queryOptions)。server の route.ts の型だけを import できる。
+    │   │   │   └── api.ts               # client-runtime の共通 fetch を使う HTTP 呼び出しと、server 状態の取得・更新の定義(例: queryOptions)。server の route.ts の型だけを import できる。
     │   │   ├── server/
     │   │   │   ├── rules.ts             # 明示された入力だけから判断を返す純粋関数。時計、乱数、DB、HTTP を使わない。
     │   │   │   ├── handler.ts           # load、純粋な計算、save の順に副作用を調整する。業務規則と transport の詳細を置かない。
@@ -56,10 +56,9 @@ platform/                                # 業務を持たない横断基盤。�
 ├── observability/                       # トレース、メトリクス、エラー通知の送出。
 ├── config/                              # 環境変数の読み込みと型付き検証。秘密情報は server 専用の入口だけで読む。
 ├── http/                                # HTTP サーバーの共通処理、エラー応答の形式、リクエスト検証の接続。server 専用。
-├── http-client/                         # 外部 API 呼び出しの共通処理。タイムアウト、リトライ、認証ヘッダ。
 ├── errors/                              # 共通のエラー型と Result 型。業務エラーは module に置く。
 ├── ui/                                  # 業務を持たない UI。デザイントークン、ボタンなどの部品、レイアウト、フォーム部品。client 専用。
-├── client-runtime/                      # client の共通基盤。API クライアントの土台、query 設定、エラー境界、i18n。client 専用。
+├── client-runtime/                      # client の共通基盤。Hono の hc に渡す共通 fetch(認証ヘッダ、相関 ID、タイムアウト、リトライ、エラー応答の変換)、query 設定、エラー境界、i18n。client 専用。
 ├── messaging/                           # 非同期処理の基盤。ジョブキュー、イベントの発行と購読の仕組み。業務イベントの定義は module に置く。
 ├── storage/                             # ファイルやオブジェクトの保存先の抽象。server 専用。
 ├── clock/                               # 時刻と乱数の取得。副作用の層から使い、純粋な関数へは引数で渡す。
