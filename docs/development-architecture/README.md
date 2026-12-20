@@ -24,6 +24,7 @@ modules/
     │   │   ├── contract.ts              # ブラウザ安全な入出力 schema と型。ORM、秘密情報、server 専用の型を置かない。
     │   │   ├── client/
     │   │   │   ├── ui.tsx               # 表示だけ。signal を受けて JSX を返す。通信や業務判断を置かない。
+    │   │   │   ├── messages.ts          # この feature の文言。基準言語の辞書の型を他言語が満たす。直書きしない。
     │   │   │   ├── view.ts              # 表示用の値への純粋な変換。整形、表示可否の導出。
     │   │   │   ├── state.ts             # 状態の型と、何を変えるかを返す純粋関数。
     │   │   │   ├── form.ts              # 入力値の検証と初期値。contract.ts の schema を使う。
@@ -57,9 +58,10 @@ platform/                                # 業務を持たない横断基盤。�
 ├── config/                              # 環境変数の読み込みと型付き検証。秘密情報は server 専用の入口だけで読む。
 ├── http/                                # HTTP サーバーの共通処理、エラー応答の形式、リクエスト検証の接続。server 専用。
 ├── errors/                              # 共通のエラー型と Result 型。業務エラーは module に置く。
-├── ui/                                  # 業務を持たない UI。デザイントークン、ボタンなどの部品、レイアウト、フォーム部品。client 専用。
+├── ui/                                  # 業務を持たない UI。デザイントークン、部品、レイアウト、フォーム部品、共通の文言(保存、キャンセル等)。client 専用。
 ├── http-client/                         # client 専用。Hono の hc に渡す共通 fetch。認証ヘッダ、相関 ID、タイムアウト、リトライ、エラー応答の変換。
-├── client-runtime/                      # client 専用の共通基盤。query 設定、エラー境界、i18n。通信は持たない。
+├── i18n/                                # client 専用。自前の薄い実装。言語の signal、辞書の型、Intl による日時・数値・複数形の整形。文言は持たない。
+├── client-runtime/                      # client 専用の共通基盤。query 設定、エラー境界。通信と i18n は持たない。
 ├── messaging/                           # 非同期処理の基盤。ジョブキュー、イベントの発行と購読の仕組み。業務イベントの定義は module に置く。
 ├── storage/                             # ファイルやオブジェクトの保存先の抽象。server 専用。
 ├── clock/                               # 時刻と乱数の取得。副作用の層から使い、純粋な関数へは引数で渡す。
@@ -110,6 +112,14 @@ UI だけの状態は `createSignal` や `createStore` が持つ。
 Solid の store は setter で差分だけ更新でき、丸ごと作り直すとその利点を失う。
 
 読み込みと保存の間の競合は純粋性では防げない。transaction、楽観ロック、DB 制約で守る。
+
+## 文言
+
+直書きせず、feature の `messages.ts` に置く。
+共通の文言は `platform/ui/` に置き、feature 同士で `messages.ts` を import しない。
+基準言語の辞書の型を他言語が満たさないと、コンパイルで落ちる。
+整形は `Intl` を使い、言語は引数で受け取る純粋関数にする。
+`ui.tsx` の文字列リテラルは lint で検出する。
 
 ## 参考資料
 
