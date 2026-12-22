@@ -109,8 +109,6 @@ modules/
     │   └── read-a/                      # create-a と同じ構造。必要な役割のファイルだけを置く。
     └── tests/                           # module 共有の検査だけ。feature のテストは各 feature の tests/ に置く。
         └── domain.test.ts               # 共有の業務概念と不変条件。外部サービスに依存しない。
-packages/
-└── contracts/                           # 複数の境界で共有するブラウザ安全な契約だけ。ORM、DB、秘密情報を置かない。
 platform/                                # 業務を持たない横断基盤。業務名、module 名を import しない。
 ├── database/                            # DB 接続、transaction、テスト用 DB の作成。server 専用。
 ├── auth/                                # 認証。セッションとトークンの検証、ユーザーの識別。server 専用。
@@ -119,7 +117,7 @@ platform/                                # 業務を持たない横断基盤。�
 ├── observability/                       # トレース、メトリクス、エラー通知の送出。
 ├── config/                              # 環境変数の読み込みと型付き検証。秘密情報は server 専用の入口だけで読む。
 ├── http/                                # HTTP サーバーの共通処理、エラー応答の形式、リクエスト検証の接続。server 専用。
-├── errors/                              # 共通のエラー型と Result 型。業務エラーは module に置く。
+├── errors/                              # 共通のエラー型と Result 型、API のエラー応答の形。業務エラーは module に置く。
 ├── ui/                                  # 業務を持たない UI。デザイントークン、部品、アプリ全体の枠 layout.tsx、フォーム部品、共通の文言(保存、キャンセル等)。client 専用。
 ├── http-client/                         # client 専用。Hono の hc に渡す共通 fetch。認証ヘッダ、相関 ID、タイムアウト、リトライ、エラー応答の変換。
 ├── i18n/                                # client 専用。自前の薄い実装。言語の signal、辞書の型、Intl による日時・数値・複数形の整形。文言は持たない。
