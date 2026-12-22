@@ -171,6 +171,9 @@ dependency-cruiser などで矢印にない import を違反にする想定で�
 
 ![層の依存](asset/layers.svg)
 
+この図では `platform/` を一つの層として扱う。
+client の code から server 専用の platform を import しない制限は、検査ルールで別に設ける。
+
 ### module 間
 
 ![module 間の依存](asset/modules.svg)
