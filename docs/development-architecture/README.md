@@ -3,6 +3,68 @@
 fullstack TypeScript のモジュラーモノリスを、vertical slice と functional core / imperative shell で構成する提案である。
 唯一の正解ではなく、foundation 自体の再構成も指示しない。
 
+## 設計の思想
+
+AI と開発する時代は、並列に作業できることが開発速度を大きく左右する。
+並列に作業するには、変更どうしがぶつからない疎結合な構造が要る。
+疎結合は、システムの拡張性と柔軟性も高める。
+そのため module で業務を分け、その中を feature の vertical slice で分ける。
+
+slice の切り方は、次の原文に沿う。
+
+> Minimize coupling between slices, and maximize coupling in a slice.
+> (Jimmy Bogard, [Vertical Slice Architecture](https://www.jimmybogard.com/vertical-slice-architecture/))
+
+### DRY との向き合い方
+
+feature で分けると、似たコードが複数の feature に現れる。
+しかし DRY の原文が一つにせよと言うのは、コードの見た目ではなく知識である。
+
+> Every piece of knowledge must have a single, unambiguous, authoritative representation within a system.
+> (Andy Hunt, Dave Thomas, The Pragmatic Programmer。[Wikipedia](https://en.wikipedia.org/wiki/Don%27t_repeat_yourself) からの引用)
+
+まとめるかどうかは、似ているかではなく、同じ理由で一緒に変わるかで判断する。
+
+| 重複しているもの | 扱い |
+| --- | --- |
+| 業務の規則と不変条件 | 一つにして module の `domain.ts` に置く。 |
+| client と server の間の契約 | 一つにして feature の `contract.ts` に置く。 |
+| 認証やログなど、業務を持たない仕組み | 一つにして `platform/` に置く。 |
+| 今は形が似ているだけの画面や手順 | feature ごとに書く。 |
+
+人がコードを書く時代は、書く手間を減らす共通化に大きな価値があった。
+AI は速くコードを書けるので、その価値は小さくなった。
+一方で共通化は、feature どうしを結び付ける。
+共有コードを変えると影響が複数の feature に及び、AI が読むべき範囲も広がり、並列の作業は衝突する。
+機能ごとに分ければ、AI に渡す文脈を分離でき、影響範囲を feature の中に閉じ込められる。
+
+誤った抽象化は、重複より高くつく。
+
+> duplication is far cheaper than the wrong abstraction
+> (Sandi Metz, [The Wrong Abstraction](https://sandimetz.com/blog/2016/1/20/the-wrong-abstraction))
+
+ただし重複にも費用はある。
+書くのは速くなっても、review と検証の手間は残る。
+同じ知識を複数の場所に書くと、AI は片方だけを直して他を見落とすことがある。
+そのため知識の重複は許さず、偶然の類似だけを許す。
+
+### 並列化を支える条件
+
+分けるだけでは並列にならない。
+次の条件も要る。
+
+- 依存の許可を dependency-cruiser などで機械的に検査する。人の review だけでは境界が崩れる。
+- route の束ね方、DB schema、契約のように複数の作業が触る場所を小さく保つ。
+- feature ごとのテストで、他の feature を読まずに合否を確かめられるようにする。
+- module の境界を業務に合わせる。一つの変更で毎回複数の module を直すなら、切り方を見直す。
+
+### ファイルは関数型で組む
+
+feature の中は、関数型プログラミングで組む。
+業務の判断は純粋関数にして、DB や通信などの副作用は外側に寄せる。
+純粋関数は入力と出力だけで理解でき、AI は少ない文脈で書いてテストできる。
+具体的な分け方は「関数型の分け方」に書く。
+
 ## ディレクトリ構成
 
 業務名はディレクトリ名に置く。ファイル名は固定の役割名だけにする。
