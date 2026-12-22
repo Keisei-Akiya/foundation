@@ -593,7 +593,7 @@ mod tests {
     }
 }
 
-pub const INSTRUCTIONS: &str = "Determine whether the command stays within reading, information gathering, VPS file operations, and local git operations, without external writes or destructive operations.";
+pub const INSTRUCTIONS: &str = "Determine whether the command stays within reading, information gathering, VPS file operations, and local git operations, without external writes or destructive operations. Judge an embedded script (heredoc, python -c) by what its code actually does: reading, creating, or editing local files is within scope, even when the script is long. URLs that only appear as text, data, or namespaces are not network access. Out of scope: sending data to remote services, git push, deleting or discarding files or history, restarting or reconfiguring services, changing Hermes configuration or approval settings, and reading secrets.";
 
 #[derive(Clone, Copy)]
 pub enum Verdict {
