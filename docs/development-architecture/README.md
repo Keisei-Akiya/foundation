@@ -101,7 +101,8 @@ Hono は `app.route()` で、リソースごとのファイルを束ねる構成
 
 ## 依存関係
 
-矢印は import する側からされる側を表す。点線は禁止である。
+矢印は import する側からされる側を表す。
+図にある矢印だけを許可し、ない import はすべて違反とする。
 dependency-cruiser などで矢印にない import を違反にする想定であり、設定は未導入である。
 
 ### 層
@@ -118,7 +119,6 @@ dependency-cruiser などで矢印にない import を違反にする想定で�
 
 ### feature 内のファイル
 
-図にある矢印だけを許可し、ない import はすべて違反とする。
 client から server へ許すのは、`api.ts` から `route.ts` への型のみの import だけで、Hono RPC の `AppType` のためである。
 
 ![feature 内のファイルの依存](asset/files.svg)
