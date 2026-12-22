@@ -73,15 +73,17 @@ tooling/                                 # 依存境界の検査設定など、�
 
 ```text
 apps/
-├── web/                                 # SolidStart。client の組み立てだけ。
-│   ├── app.config.ts                    # SolidStart のビルド設定。
+├── web/                                 # SolidJS の CSR。client の組み立てだけ。
+│   ├── index.html                       # Vite の入口。
+│   ├── vite.config.ts                   # Vite と TanStack Router のプラグイン設定。
 │   └── src/
-│       ├── entry-client.tsx             # SolidStart 規約。hydration の入口。
-│       ├── entry-server.tsx             # SolidStart 規約。SSR の入口。
-│       ├── app.tsx                      # ルートコンポーネント。providers と layout を組み合わせる。
+│       ├── main.tsx                     # エントリポイント。providers と router を描画する。
+│       ├── router.ts                    # createRouter。routeTree.gen.ts を渡す。
+│       ├── routeTree.gen.ts             # TanStack Router が自動生成する。手で編集しない。
 │       ├── providers.tsx                # i18n、query、認証状態の初期化と注入。platform の部品を組み合わせる。
-│       ├── layout.tsx                   # 全体の枠。部品は platform/ui から使う。
-│       └── routes/                      # SolidStart 規約のファイルベースルーティング。各ファイルは module の client.ts の画面を export するだけ。
+│       └── routes/                      # TanStack Router のファイルベースルーティング。各ファイルは module の client.ts の画面を指すだけ。
+│           ├── __root.tsx               # 全体の枠(レイアウト)。部品は platform/ui から使う。
+│           └── index.tsx                # 画面ごとのルート。例。
 └── api/                                 # Hono。server の組み立てだけ。
     └── src/
         ├── main.ts                      # エントリポイント。起動処理。
@@ -164,5 +166,5 @@ Solid の store は setter で差分だけ更新でき、丸ごと作り直す�
 - SolidJS, [Props](https://docs.solidjs.com/concepts/components/props)。props の分割代入はリアクティブ性を壊しうるため推奨しないとする。
 - TanStack, [Query Options (Solid)](https://tanstack.com/query/v5/docs/framework/solid/guides/query-options)。`queryKey` と `queryFn` を `queryOptions` で一か所にまとめる方法を説明する。
 - Hono, [RPC](https://hono.dev/docs/guides/rpc)。server の `AppType` を型として client に共有し、型付きで呼び出す方法を説明する。
-- SolidStart, [packages/start README](https://github.com/solidjs/solid-start/blob/main/packages/start/README.md)。`src/routes/`(ファイルベースルーティング)、`app.tsx`、`entry-client.tsx`、`entry-server.tsx` の構成を示す。
+- TanStack, [File-Based Routing](https://tanstack.com/router/latest/docs/routing/file-based-routing)。`routes/` 配下のファイル名でルートを定め、`__root.tsx` をルートの枠とする。`routeTree.gen.ts` は自動生成される。
 - Hono, [Best Practices](https://hono.dev/docs/guides/best-practices)。`app.route()` でリソースごとのファイルを束ねる構成を勧める。
