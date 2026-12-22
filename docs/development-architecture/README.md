@@ -58,7 +58,7 @@ platform/                                # 業務を持たない横断基盤。�
 ├── config/                              # 環境変数の読み込みと型付き検証。秘密情報は server 専用の入口だけで読む。
 ├── http/                                # HTTP サーバーの共通処理、エラー応答の形式、リクエスト検証の接続。server 専用。
 ├── errors/                              # 共通のエラー型と Result 型。業務エラーは module に置く。
-├── ui/                                  # 業務を持たない UI。デザイントークン、部品、レイアウト、フォーム部品、共通の文言(保存、キャンセル等)。client 専用。
+├── ui/                                  # 業務を持たない UI。デザイントークン、部品、アプリ全体の枠 layout.tsx、フォーム部品、共通の文言(保存、キャンセル等)。client 専用。
 ├── http-client/                         # client 専用。Hono の hc に渡す共通 fetch。認証ヘッダ、相関 ID、タイムアウト、リトライ、エラー応答の変換。
 ├── i18n/                                # client 専用。自前の薄い実装。言語の signal、辞書の型、Intl による日時・数値・複数形の整形。文言は持たない。
 ├── client-runtime/                      # client 専用の共通基盤。query 設定、エラー境界。通信と i18n は持たない。
@@ -82,7 +82,7 @@ apps/
 │       ├── routeTree.gen.ts             # TanStack Router が自動生成する。手で編集しない。
 │       ├── providers.tsx                # i18n、query、認証状態の初期化と注入。platform の部品を組み合わせる。
 │       └── routes/                      # TanStack Router のファイルベースルーティング。各ファイルは module の client.ts の画面を指すだけ。
-│           ├── __root.tsx               # 全体の枠(レイアウト)。部品は platform/ui から使う。
+│           ├── __root.tsx               # platform/ui の layout.tsx を使って Outlet を包むだけ。レイアウト自体は持たない。
 │           └── index.tsx                # 画面ごとのルート。例。
 └── api/                                 # Hono。server の組み立てだけ。
     └── src/
