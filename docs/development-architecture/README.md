@@ -69,6 +69,34 @@ platform/                                # 業務を持たない横断基盤。�
 tooling/                                 # 依存境界の検査設定など、開発基盤の設定。
 ```
 
+## apps の構成
+
+```text
+apps/
+├── web/                                 # SolidStart。client の組み立てだけ。
+│   ├── app.config.ts                    # SolidStart のビルド設定。
+│   └── src/
+│       ├── entry-client.tsx             # SolidStart 規約。hydration の入口。
+│       ├── entry-server.tsx             # SolidStart 規約。SSR の入口。
+│       ├── app.tsx                      # ルートコンポーネント。providers と layout を組み合わせる。
+│       ├── providers.tsx                # i18n、query、認証状態の初期化と注入。platform の部品を組み合わせる。
+│       ├── layout.tsx                   # 全体の枠。部品は platform/ui から使う。
+│       └── routes/                      # SolidStart 規約のファイルベースルーティング。各ファイルは module の client.ts の画面を export するだけ。
+└── api/                                 # Hono。server の組み立てだけ。
+    └── src/
+        ├── main.ts                      # エントリポイント。起動処理。
+        ├── app.ts                       # app.route() で各 module の server.ts のルートを束ね、ミドルウェアを適用する。
+        ├── middleware.ts                # 認証、ログ、相関 ID、エラー整形。platform の部品を差す。
+        └── database.ts                  # platform/database で接続を作り、module に渡す。
+```
+
+各 `routes/` のファイルは画面を import して export するだけにし、業務判断、データ取得、文言を書かない。
+`apps/` に業務名のファイルを置かない。
+Hono は `app.route()` で、リソースごとのファイルを束ねる構成を勧めている。
+
+
+![apps の依存](asset/apps.svg)
+
 ## 依存関係
 
 矢印は import する側からされる側を表す。点線は禁止である。
@@ -136,3 +164,5 @@ Solid の store は setter で差分だけ更新でき、丸ごと作り直す�
 - SolidJS, [Props](https://docs.solidjs.com/concepts/components/props)。props の分割代入はリアクティブ性を壊しうるため推奨しないとする。
 - TanStack, [Query Options (Solid)](https://tanstack.com/query/v5/docs/framework/solid/guides/query-options)。`queryKey` と `queryFn` を `queryOptions` で一か所にまとめる方法を説明する。
 - Hono, [RPC](https://hono.dev/docs/guides/rpc)。server の `AppType` を型として client に共有し、型付きで呼び出す方法を説明する。
+- SolidStart, [packages/start README](https://github.com/solidjs/solid-start/blob/main/packages/start/README.md)。`src/routes/`(ファイルベースルーティング)、`app.tsx`、`entry-client.tsx`、`entry-server.tsx` の構成を示す。
+- Hono, [Best Practices](https://hono.dev/docs/guides/best-practices)。`app.route()` でリソースごとのファイルを束ねる構成を勧める。
