@@ -5,10 +5,8 @@ fullstack TypeScript のモジュラーモノリスを、vertical slice と func
 
 ## 設計の思想
 
-AI と開発する時代は、並列に作業できることが開発速度を大きく左右する。
-並列に作業するには、変更どうしがぶつからない疎結合な構造が要る。
-疎結合は、システムの拡張性と柔軟性も高める。
-そのため module で業務を分け、その中を feature の vertical slice で分ける。
+AI との並列開発を速めるため、業務ごとに疎結合な module を分け、その中を feature の vertical slice に分ける。
+この構造は作業の文脈を分離し、変更の影響範囲を feature 内に抑える。
 
 slice の切り方は、次の原文に沿う。
 
@@ -17,52 +15,32 @@ slice の切り方は、次の原文に沿う。
 
 ### DRY との向き合い方
 
-feature で分けると、似たコードが複数の feature に現れる。
-しかし DRY の原文が一つにせよと言うのは、コードの見た目ではなく知識である。
+DRY が一つにせよと言うのは、コードの見た目ではなく知識である。
 
 > Every piece of knowledge must have a single, unambiguous, authoritative representation within a system.
 > (Andy Hunt, Dave Thomas, The Pragmatic Programmer。[Wikipedia](https://en.wikipedia.org/wiki/Don%27t_repeat_yourself) からの引用)
 
-まとめるかどうかは、似ているかではなく、同じ理由で一緒に変わるかで判断する。
+同じ業務上の理由で同期して変える知識は一つにまとめ、偶然似ているだけの実装は feature ごとに持つ。
 
-| 重複しているもの | 扱い |
+| 共有する知識 | 置き場所 |
 | --- | --- |
-| 業務の規則と不変条件 | 一つにして module の `domain.ts` に置く。 |
-| client と server の間の契約 | 一つにして feature の `contract.ts` に置く。 |
-| 認証やログなど、業務を持たない仕組み | 一つにして `platform/` に置く。 |
-| 今は形が似ているだけの画面や手順 | feature ごとに書く。 |
+| 業務の規則と不変条件 | module の `domain.ts` |
+| client と server の間の契約 | feature の `contract.ts` |
+| 基盤の仕組みと共通 UI | `platform/` |
 
-人がコードを書く時代は、書く手間を減らす共通化に大きな価値があった。
-AI は速くコードを書けるので、その価値は小さくなった。
-一方で共通化は、feature どうしを結び付ける。
-共有コードを変えると影響が複数の feature に及び、AI が読むべき範囲も広がり、並列の作業は衝突する。
-機能ごとに分ければ、AI に渡す文脈を分離でき、影響範囲を feature の中に閉じ込められる。
+AI が短時間でコードを書けるなら、書く量を減らすためだけに feature 同士を結び付ける価値は小さい。
+似ているだけの小さな処理は feature ごとに書く。
+同じ知識か迷うときはまず重複を許し、同じ業務上の理由で一緒に変える必要があると分かったら `domain.ts` に移す。
 
 誤った抽象化は、重複より高くつく。
 
 > duplication is far cheaper than the wrong abstraction
 > (Sandi Metz, [The Wrong Abstraction](https://sandimetz.com/blog/2016/1/20/the-wrong-abstraction))
 
-ただし重複にも費用はある。
-書くのは速くなっても、review と検証の手間は残る。
-同じ知識を複数の場所に書くと、AI は片方だけを直して他を見落とすことがある。
-そのため知識の重複は許さず、偶然の類似だけを許す。
-
-### 並列化を支える条件
-
-分けるだけでは並列にならない。
-次の条件も要る。
-
-- 依存の許可を dependency-cruiser などで機械的に検査する。人の review だけでは境界が崩れる。
-- route の束ね方、DB schema、契約のように複数の作業が触る場所を小さく保つ。
-- feature ごとのテストで、他の feature を読まずに合否を確かめられるようにする。
-- module の境界を業務に合わせる。一つの変更で毎回複数の module を直すなら、切り方を見直す。
-
 ### ファイルは関数型で組む
 
-feature の中は、関数型プログラミングで組む。
-業務の判断は純粋関数にして、DB や通信などの副作用は外側に寄せる。
-純粋関数は入力と出力だけで理解でき、AI は少ない文脈で書いてテストできる。
+業務の判断は純粋関数にし、副作用は外側に分ける。
+純粋関数は入力と出力だけで理解でき、少ない文脈で実装と検証ができる。
 具体的な分け方は「関数型の分け方」に書く。
 
 ## ディレクトリ構成
@@ -120,7 +98,7 @@ platform/                                # 業務を持たない横断基盤。�
 ├── errors/                              # 共通のエラー型と Result 型、API のエラー応答の形。業務エラーは module に置く。
 ├── ui/                                  # 業務を持たない UI。デザイントークン、部品、アプリ全体の枠 layout.tsx、フォーム部品、共通の文言(保存、キャンセル等)。client 専用。
 ├── http-client/                         # client 専用。Hono の hc に渡す共通 fetch。認証ヘッダ、相関 ID、タイムアウト、リトライ、エラー応答の変換。
-├── i18n/                                # client 専用。自前の薄い実装。言語の signal、辞書の型、Intl による日時・数値・複数形の整形。文言は持たない。
+├── i18n/                                # client 専用。自前の薄い実装。言語の signal と辞書の型。文言は持たない。
 ├── client-runtime/                      # client 専用の共通基盤。query 設定、エラー境界。通信と i18n は持たない。
 ├── messaging/                           # 非同期処理の基盤。ジョブキュー、イベントの発行と購読の仕組み。業務イベントの定義は module に置く。
 ├── storage/                             # ファイルやオブジェクトの保存先の抽象。server 専用。
@@ -211,7 +189,7 @@ Solid の store は setter で差分だけ更新でき、丸ごと作り直す�
 直書きせず、feature の `messages.ts` に置く。
 共通の文言は `platform/ui/` に置き、feature 同士で `messages.ts` を import しない。
 基準言語の辞書の型を他言語が満たさないと、コンパイルで落ちる。
-整形は `Intl` を使い、言語は引数で受け取る純粋関数にする。
+`Intl` による日時・数値・複数形の整形は feature の `view.ts` に置き、言語を引数で受け取る純粋関数にする。
 `ui.tsx` の文字列リテラルは lint で検出する。
 
 ## 参考資料
