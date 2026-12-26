@@ -56,7 +56,11 @@ modules/
     ├── domain.ts                        # module 共有の純粋な業務概念と不変条件。I/O、UI、HTTP、DB、feature を import しない。
     ├── database/
     │   ├── tables.ts                    # この module が所有するテーブル定義。他 module は直接参照しない。
-    │   └── migrations/                  # この module のテーブルの migration。
+    │   └── migrations/                  # module ごとに管理する場合の migration。
+    ├── proofs/                          # 形式検証が必要な module だけに置く Lean の仕様と不変条件。
+    │   ├── lakefile.toml
+    │   ├── lean-toolchain
+    │   └── Invariants.lean
     ├── client.ts                        # 他 module や apps へ公開する client 側の入口。server を再公開しない。
     ├── server.ts                        # 他 module や apps へ公開する server 側の入口。client を再公開しない。
     ├── features/
@@ -107,6 +111,13 @@ platform/                                # 業務を持たない横断基盤。�
 tooling/                                 # 依存境界の検査設定など、開発基盤の設定。
 ```
 
+テーブル定義は、そのデータと不変条件を所有する module に置く。
+migration は module ごとに置けるが、適用順や利用するツールに合わせて DB 単位に集約してもよい。
+集約する場合は `platform/database/migrations/` などを使う。
+
+`proofs/` は形式検証が必要な module だけに置く。
+Lean では仕様と不変条件を検証し、TypeScript 実装との一致は feature の `tests/` で別に確認する。
+
 ## apps の構成
 
 ```text
@@ -131,6 +142,11 @@ apps/
 ```
 
 各 `routes/` のファイルは画面を import して export するだけにし、業務判断、データ取得、文言を書かない。
+画面と業務 module は一対一に対応しない。
+複数の module の機能を組み立てる画面は、組み立てを担当する module の feature に置く。
+その feature は相手の公開 `client.ts` を通して機能を使う。
+データ取得、状態、業務判断は、それぞれを所有する module に置く。
+汎用の画面枠と共通部品は `platform/ui/` に置く。
 `apps/` に業務名のファイルを置かない。
 Hono は `app.route()` で、リソースごとのファイルを束ねる構成を勧めている。
 
@@ -140,8 +156,13 @@ Hono は `app.route()` で、リソースごとのファイルを束ねる構成
 ## 依存関係
 
 矢印は import する側からされる側を表す。
-図にある矢印だけを許可し、ない import はすべて違反とする。
-dependency-cruiser などで矢印にない import を違反にする想定であり、設定は未導入である。
+図にある矢印だけを許可し、ない import は違反とする。
+この方針を導入する repository では、dependency-cruiser などで依存境界を機械検査する。
+検査には許可例と違反例を用意する。
+たとえば、公開 `client.ts` を通る module 間の import は許可し、相手 module 内部への deep import は拒否する。
+`apps/` からのデータ取得も拒否する。
+機械で判定できない責務の配置はレビューで確認する。
+このガイドは foundation 本体への検査導入を示すものではない。
 
 ### 層
 
