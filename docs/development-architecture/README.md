@@ -52,12 +52,6 @@ tooling/                                # 依存境界の検査設定など、�
 
 ```text
 apps/
-├── web/                                 # client の組み立てだけを行う。業務判断を置かない。
-└── api/                                 # server の組み立てだけを行う。業務判断を置かない。
-```
-
-```text
-apps/
 ├── web/                                 # SolidJS の CSR。client の組み立てだけ。
 │   ├── index.html                       # Vite の入口。
 │   ├── vite.config.ts                   # Vite と TanStack Router のプラグイン設定。
@@ -78,10 +72,6 @@ apps/
 ```
 
 各 `routes/` のファイルは画面を import して export するだけにし、業務判断、データ取得、文言を書かない。
-画面と業務 module は一対一に対応しない。
-複数の module の機能を組み立てる画面は、組み立てを担当する module の feature に置く。
-その feature は相手の公開 `client.ts` を通して機能を使う。
-データ取得、状態、業務判断は、それぞれを所有する module に置く。
 汎用の画面枠と共通部品は `platform/ui/` に置く。
 `apps/` に業務名のファイルを置かない。
 Hono は `app.route()` で、リソースごとのファイルを束ねる構成を勧めている。
