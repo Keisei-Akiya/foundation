@@ -45,11 +45,22 @@ fn replaces_tree_and_flow_blocks_and_keeps_the_prose() {
 }
 
 #[test]
+fn draws_a_tree_whose_root_has_no_bullet() {
+    let output = transform("bare-root", "```tree\n根の名前\n  - 子\n    - 孫\n```");
+    let html = previews(&output);
+    assert_eq!(html.len(), 1);
+    assert!(html[0].contains("根の名前"));
+    assert_eq!(html[0].matches("<li>").count(), 3);
+}
+
+#[test]
 fn leaves_replies_it_cannot_draw() {
     for (name, text) in [
         ("plain", "図は無い。"),
         ("directory", "```tree\nsrc\n└─ main.rs\n```"),
         ("two-roots", "```tree\n- a\n- b\n```"),
+        ("bare-sibling-roots", "```tree\na\n- b\n```"),
+        ("bare-line", "```tree\nsrc\n```"),
         ("no-arrow", "```flow\nただの文\n```"),
         ("unclosed", "```flow\na -> b"),
         ("other-language", "```bash\na -> b\n```"),

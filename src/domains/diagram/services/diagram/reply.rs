@@ -85,13 +85,18 @@ fn preview(kind: Kind, body: &[&str]) -> Option<String> {
 }
 
 fn outline(body: &[&str]) -> Option<Vec<(String, Option<String>, String)>> {
-    let items = body
+    let lines: Vec<&&str> = body.iter().filter(|line| !line.trim().is_empty()).collect();
+    let items = lines
         .iter()
-        .filter(|line| !line.trim().is_empty())
-        .map(|line| {
+        .enumerate()
+        .map(|(index, line)| {
             let rest = line.trim_start_matches(' ');
             let indent = line.len() - rest.len();
-            let label = rest.strip_prefix("- ")?.trim();
+            let bare_root = index == 0 && indent == 0 && lines.len() > 1;
+            let label = rest
+                .strip_prefix("- ")
+                .or_else(|| bare_root.then_some(rest))?
+                .trim();
             (indent % 2 == 0 && !label.is_empty()).then_some((indent / 2, label))
         })
         .collect::<Option<Vec<_>>>()?;
