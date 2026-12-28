@@ -9,6 +9,8 @@
 
 ## Diagram hint
 
+`diagram_hint.py` はアプリの会話で `transform_llm_output` も登録し、返信の `tree` と `flow` のコードブロックを `foundation reply-diagrams` で図に置き換える。
+
 `diagram_hint.py` は `pre_llm_call` に静的な案内を加え、人への返答を図中心にする。
 親セッションがある呼び出しと subagent では案内を加えない。
 

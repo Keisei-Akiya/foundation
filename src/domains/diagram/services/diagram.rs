@@ -2,13 +2,18 @@ use std::env;
 
 mod checklist;
 mod flow;
+mod flow_html;
 mod quadrant;
+mod reply;
 mod sequence;
 mod table;
 mod timeline;
 mod tree;
 
 pub fn run(args: &[String]) -> i32 {
+    if args.len() == 1 && args[0] == "reply" {
+        return reply::run();
+    }
     let _lock = match write_id(args) {
         Some(id) => {
             if let Err((code, message)) = tree::validate_id(id) {

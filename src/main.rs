@@ -49,6 +49,9 @@ fn main() {
     if all.first().map(String::as_str) == Some("wiki-search") {
         std::process::exit(wiki_search::run(&all[1..]));
     }
+    if all.len() == 1 && all[0] == "reply-diagrams" {
+        std::process::exit(diagram::run(&["reply".to_owned()]));
+    }
     if all.first().map(String::as_str) == Some("diagram") {
         std::process::exit(diagram::run(&all[1..]));
     }
