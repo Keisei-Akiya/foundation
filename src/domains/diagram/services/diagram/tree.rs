@@ -150,6 +150,13 @@ pub(super) fn run(args: &[String]) -> Result<(String, i32), (i32, String)> {
             }
             let id = &args[2];
             validate_id(id)?;
+            if args[1] == "render" && args.len() == 4 && args[3] == "--html" {
+                let doc = read(id)?;
+                let rows = expanded_rows(&doc)?;
+                let output_path = path(id)?.with_extension("html");
+                atomic_write_bytes(&output_path, render_html(&doc, &rows).as_bytes())?;
+                return Ok((output_path.display().to_string(), 0));
+            }
             let width = if args.len() == 5 && args[3] == "--width" {
                 args[4]
                     .parse::<usize>()
@@ -222,7 +229,7 @@ pub(super) fn run(args: &[String]) -> Result<(String, i32), (i32, String)> {
     }
 }
 fn usage() -> (i32, String) {
-    (2, "usage: foundation diagram tree <create ID --title TITLE --root-id ID --root-label LABEL | add ID --id ID --parent ID --label LABEL | set ID --id ID --parent ID --label LABEL | remove ID NODE_ID | render ID [--width N] | rows ID | review-status ID | review-read ID>".into())
+    (2, "usage: foundation diagram tree <create ID --title TITLE --root-id ID --root-label LABEL | add ID --id ID --parent ID --label LABEL | set ID --id ID --parent ID --label LABEL | remove ID NODE_ID | render ID [--width N|--html] | rows ID | review-status ID | review-read ID>".into())
 }
 
 type ReviewMarks = Option<Result<HashMap<String, String>, ()>>;
@@ -363,6 +370,53 @@ fn reject_ambiguous_glyphs(field: &str, value: &str) -> Result<(), (i32, String)
     }
     Ok(())
 }
+fn escape_html(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
+fn html_label(value: &str) -> String {
+    escape_html(value).replace(['\n', '\r'], "<br>")
+}
+
+fn render_html(doc: &Document, rows: &[Row]) -> String {
+    fn render_node(node: &Node, children: &HashMap<Option<&str>, Vec<&Node>>) -> String {
+        let mut output = format!("<li><span class=\"n\">{}</span>", html_label(&node.label));
+        if let Some(nodes) = children.get(&Some(node.id.as_str())) {
+            output.push_str("<ul>");
+            for child in nodes {
+                output.push_str(&render_node(child, children));
+            }
+            output.push_str("</ul>");
+        }
+        output.push_str("</li>");
+        output
+    }
+
+    debug_assert_eq!(rows.len(), doc.body.nodes.len());
+    let mut children: HashMap<Option<&str>, Vec<&Node>> = HashMap::new();
+    for node in &doc.body.nodes {
+        children
+            .entry(node.parent.as_deref())
+            .or_default()
+            .push(node);
+    }
+    let mut output = String::from("<!doctype html><html><head><meta charset=\"utf-8\"><style>\n");
+    output.push_str(".t{--line:var(--muted-foreground);overflow-x:auto;padding-bottom:4px}\n.t ul{display:flex;justify-content:center;margin:0;padding:16px 0 0;list-style:none;position:relative}\n.t>ul{padding:0;width:max-content}\n.t li{display:flex;flex-direction:column;align-items:center;position:relative;padding:16px 3px 0}\n.t>ul>li{padding-top:0}\n.t ul ul::before{content:\"\";position:absolute;top:0;left:50%;height:16px;border-left:1.5px solid var(--line)}\n.t ul ul>li::before{content:\"\";position:absolute;top:0;left:0;right:0;border-top:1.5px solid var(--line)}\n.t ul ul>li::after{content:\"\";position:absolute;top:0;left:50%;height:16px;border-left:1.5px solid var(--line)}\n.t ul ul>li:first-child::before{left:50%}\n.t ul ul>li:last-child::before{right:50%}\n.t ul ul>li:only-child::before{display:none}\n.n{border:1.5px solid var(--border);background:var(--card);color:var(--foreground);border-radius:8px;padding:6px 8px;font-size:13px;line-height:1.45;text-align:left;white-space:nowrap}\n</style></head><body>");
+    output.push_str(&format!("<div style=\"text-align:left;font-size:12px;margin-bottom:8px\">{}</div><div class=\"t\"><ul>", html_label(&doc.title)));
+    if let Some(roots) = children.get(&None) {
+        for root in roots {
+            output.push_str(&render_node(root, &children));
+        }
+    }
+    output.push_str("</ul></div></body></html>\n");
+    output
+}
+
 fn terminal_safe(value: &str) -> String {
     value
         .chars()
@@ -554,10 +608,25 @@ fn read(id: &str) -> Result<Document, (i32, String)> {
     Ok(doc)
 }
 pub(crate) fn atomic_write<T: Serialize>(p: &Path, doc: &T) -> Result<(), (i32, String)> {
+    let bytes = serde_json::to_vec_pretty(doc).map_err(|e| (1, e.to_string()))?;
+    atomic_write_bytes(p, &bytes)
+}
+
+fn atomic_write_bytes(p: &Path, bytes: &[u8]) -> Result<(), (i32, String)> {
     let parent = p.parent().ok_or((1, "invalid diagram path".into()))?;
     let name = p.file_name().unwrap_or_default().to_string_lossy();
     let temp = parent.join(format!(".{name}.{}.tmp", std::process::id()));
-    let bytes = serde_json::to_vec_pretty(doc).map_err(|e| (1, e.to_string()))?;
+    match fs::symlink_metadata(p) {
+        Ok(metadata) if metadata.file_type().is_symlink() => {
+            return Err((1, "diagram output must not be a symlink".into()));
+        }
+        Ok(metadata) if !metadata.is_file() => {
+            return Err((1, "diagram output must be a regular file".into()));
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err((1, format!("inspect diagram output: {error}"))),
+    }
     let mut f = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -569,7 +638,7 @@ pub(crate) fn atomic_write<T: Serialize>(p: &Path, doc: &T) -> Result<(), (i32, 
         f.set_permissions(fs::Permissions::from_mode(0o600))
             .map_err(|e| (1, e.to_string()))?;
     }
-    if let Err(e) = f.write_all(&bytes).and_then(|_| f.sync_all()) {
+    if let Err(e) = f.write_all(bytes).and_then(|_| f.sync_all()) {
         let _ = fs::remove_file(&temp);
         return Err((1, format!("write diagram: {e}")));
     }

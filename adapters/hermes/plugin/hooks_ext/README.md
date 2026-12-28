@@ -7,6 +7,11 @@
 `core.hermes_home()` は `HERMES_HOME` を返す。
 読み込みに失敗した拡張はログに残して読み飛ばす。他の hook は止まらない。
 
+## Diagram hint
+
+`diagram_hint.py` は `pre_llm_call` に静的な案内を加え、人への返答を図中心にする。
+親セッションがある呼び出しと subagent では案内を加えない。
+
 ## Focus advice
 
 `focus_hook.py` は Hermes の `pre_llm_call` に登録される opt-in hook であり、Hermes が渡す `conversation_history` から直近の user message と通常の assistant reply を取得して `foundation focus` に渡す。

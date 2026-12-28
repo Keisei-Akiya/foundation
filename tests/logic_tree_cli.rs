@@ -4,6 +4,87 @@ use serde_json::Value;
 use std::fs;
 
 #[test]
+fn renders_html_with_escaped_labels_and_refuses_symlink_output() {
+    let home = common::home("logic-tree", "html-render");
+    let h = home.to_str().unwrap();
+    for args in [
+        vec![
+            "tree",
+            "create",
+            "demo",
+            "--title",
+            "Title & <x> \"'",
+            "--root-id",
+            "root",
+            "--root-label",
+            "Root\nline",
+        ],
+        vec![
+            "tree",
+            "add",
+            "demo",
+            "--id",
+            "child",
+            "--parent",
+            "root",
+            "--label",
+            "A & B < C > D \"'",
+        ],
+    ] {
+        let (code, _, err) = common::run("diagram", &args, "", &[("HERMES_HOME", h)], &home);
+        assert_eq!((code, err.as_str()), (0, ""));
+    }
+    let (code, out, err) = common::run(
+        "diagram",
+        &["tree", "render", "demo", "--html"],
+        "",
+        &[("HERMES_HOME", h)],
+        &home,
+    );
+    assert_eq!((code, err.as_str()), (0, ""));
+    let expected = home.join("plugin-data/foundation/diagrams/demo.html");
+    assert_eq!(out.trim(), expected.display().to_string());
+    let html = fs::read_to_string(&expected).unwrap();
+    assert!(html.contains("Title &amp; &lt;x&gt; &quot;&#39;"));
+    assert!(html.contains("Root<br>line"));
+    assert!(html.contains("A &amp; B &lt; C &gt; D &quot;&#39;"));
+    assert!(html.contains("<div class=\"t\"><ul><li><span class=\"n\">Root"));
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        let outside = common::home("logic-tree", "html-outside").join("target.html");
+        fs::write(&outside, "unchanged").unwrap();
+        fs::remove_file(&expected).unwrap();
+        symlink(&outside, &expected).unwrap();
+        let (code, _, err) = common::run(
+            "diagram",
+            &["tree", "render", "demo", "--html"],
+            "",
+            &[("HERMES_HOME", h)],
+            &home,
+        );
+        assert_eq!(code, 1);
+        assert!(err.contains("symlink"));
+        assert_eq!(fs::read_to_string(outside).unwrap(), "unchanged");
+    }
+}
+
+#[test]
+fn rejects_invalid_html_render_usage() {
+    let home = common::home("logic-tree", "html-usage");
+    let (code, _, err) = common::run(
+        "diagram",
+        &["tree", "render", "demo", "--other"],
+        "",
+        &[("HERMES_HOME", home.to_str().unwrap())],
+        &home,
+    );
+    assert_eq!(code, 2);
+    assert!(err.contains("--html"));
+}
+
+#[test]
 fn creates_tree_adds_node_and_renders_japanese_with_wrapping_notice() {
     let home = common::home("logic-tree", "render");
     let h = home.to_str().unwrap();

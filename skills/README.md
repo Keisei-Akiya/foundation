@@ -15,6 +15,7 @@
 ## Generative UI
 
 - `diagram-type-selection/`: 図の大分類と実装済み図型を二段階で選び、該当しない場合に `none` へ戻す手順。
+- `diagram-messaging/`: 図を中心にメッセージを組み立て、図型と表示方法を選ぶ。
 
 ## テスト
 
