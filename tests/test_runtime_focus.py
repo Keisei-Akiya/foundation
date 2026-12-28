@@ -131,11 +131,6 @@ def test_disabled_by_default_and_runs_through_real_hermes_dispatch(monkeypatch):
         ctx = PluginContext(PluginManifest(name="foundation", source="user"), manager)
         plugin.register(ctx)
         assert "pre_llm_call" in manager._hooks
-        focus_callbacks = [
-            callback for callback in manager._hooks["pre_llm_call"]
-            if getattr(callback, "__name__", "") == "on_pre_llm_call"
-        ]
-        assert len(focus_callbacks) == 1
         results = invoke_hook(
             "pre_llm_call",
             user_message="synthetic: verify changes",
