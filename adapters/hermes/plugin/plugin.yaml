@@ -1,5 +1,5 @@
 name: foundation
-version: "0.0.58"
+version: "0.0.59"
 description: Native tool checks, observers, and session lifecycle hooks
 author: Keisei-Akiya
 kind: standalone
@@ -12,6 +12,7 @@ provides_hooks:
   - post_llm_call
   - post_compaction
   - pre_llm_call
+  - transform_llm_output
   - post_api_request
   - pre_verify
 external_dependencies:

@@ -15,6 +15,14 @@ description: Use when messaging the user. Lead with diagrams and trees.
 理由や分解を示すときはロジックツリーを使う。
 システムを示すときはアーキテクチャ図を使う。
 
+## アプリの会話
+
+返答は短い本文と図のコードブロックに分ける。
+本文には結論を先に自然な文章で書き、図には構造だけを示す。
+階層や分解は ```` ```tree ````、手順や分岐は ```` ```flow ```` で書く。
+描画はプラグインが行うため、SVG、HTML、`::preview`、文字の罫線で図を手書きしない。
+1ノードには1項目だけを書き、列挙は子ノードに分ける。
+
 ## ロジックツリー
 
 上から下へ、抽象から具体へ並べる。
@@ -23,5 +31,5 @@ description: Use when messaging the user. Lead with diagrams and trees.
 線と箱は中央に配置し、箱の中の文字は横書きで左揃えにする。
 長いラベルは改行して箱の幅を抑える。
 
-ツリーは `foundation diagram tree create/add` で作り、`render ID --html` で描画する。
+アプリの会話以外で図ファイルが必要なときは、`foundation diagram tree create/add` で作り、`render ID --html` で描画する。
 出力されたパスを `::preview` に指定する。

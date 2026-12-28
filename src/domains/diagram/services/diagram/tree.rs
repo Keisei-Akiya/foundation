@@ -44,6 +44,24 @@ struct Row {
     lines: Vec<String>,
 }
 
+pub(super) fn html_from_nodes(
+    nodes: Vec<(String, Option<String>, String)>,
+) -> Result<String, (i32, String)> {
+    let doc = Document {
+        version: 1,
+        r#type: "tree".into(),
+        title: "図".into(),
+        body: Body {
+            nodes: nodes
+                .into_iter()
+                .map(|(id, parent, label)| Node { id, parent, label })
+                .collect(),
+        },
+    };
+    let rows = expanded_rows(&doc)?;
+    Ok(render_html(&doc, &rows))
+}
+
 pub(super) fn run(args: &[String]) -> Result<(String, i32), (i32, String)> {
     if args.len() < 2 || args[0] != "tree" {
         return Err(usage());
@@ -612,7 +630,7 @@ pub(crate) fn atomic_write<T: Serialize>(p: &Path, doc: &T) -> Result<(), (i32, 
     atomic_write_bytes(p, &bytes)
 }
 
-fn atomic_write_bytes(p: &Path, bytes: &[u8]) -> Result<(), (i32, String)> {
+pub(super) fn atomic_write_bytes(p: &Path, bytes: &[u8]) -> Result<(), (i32, String)> {
     let parent = p.parent().ok_or((1, "invalid diagram path".into()))?;
     let name = p.file_name().unwrap_or_default().to_string_lossy();
     let temp = parent.join(format!(".{name}.{}.tmp", std::process::id()));
