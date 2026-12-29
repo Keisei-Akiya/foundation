@@ -92,7 +92,10 @@ fn outline(body: &[&str]) -> Option<Vec<(String, Option<String>, String)>> {
         .map(|(index, line)| {
             let rest = line.trim_start_matches(' ');
             let indent = line.len() - rest.len();
-            let bare_root = index == 0 && indent == 0 && lines.len() > 1;
+            let bare_root = indent == 0
+                && lines
+                    .get(index + 1)
+                    .is_some_and(|next| next.starts_with(' '));
             let label = rest
                 .strip_prefix("- ")
                 .or_else(|| bare_root.then_some(rest))?
@@ -100,9 +103,9 @@ fn outline(body: &[&str]) -> Option<Vec<(String, Option<String>, String)>> {
             (indent % 2 == 0 && !label.is_empty()).then_some((indent / 2, label))
         })
         .collect::<Option<Vec<_>>>()?;
-    let single_root = items.first()?.0 == 0 && items.iter().skip(1).all(|item| item.0 > 0);
+    let starts_at_root = items.first()?.0 == 0;
     let steps_down_by_one = items.windows(2).all(|pair| pair[1].0 <= pair[0].0 + 1);
-    (single_root && steps_down_by_one).then(|| {
+    (starts_at_root && steps_down_by_one).then(|| {
         items
             .iter()
             .enumerate()

@@ -54,11 +54,24 @@ fn draws_a_tree_whose_root_has_no_bullet() {
 }
 
 #[test]
+fn draws_every_root_of_a_multi_tree_block() {
+    for (name, body) in [
+        ("bare", "甲\n  - 子\n乙\n  - 丙"),
+        ("bullet", "- 甲\n  - 子\n- 乙\n  - 丙"),
+    ] {
+        let html = previews(&transform(name, &format!("```tree\n{body}\n```")));
+        assert_eq!(html.len(), 1, "{name}");
+        assert_eq!(html[0].matches("<li>").count(), 4, "{name}");
+        assert!(html[0].contains(">甲</span><ul>"), "{name}");
+        assert!(html[0].contains(">乙</span><ul>"), "{name}");
+    }
+}
+
+#[test]
 fn leaves_replies_it_cannot_draw() {
     for (name, text) in [
         ("plain", "図は無い。"),
         ("directory", "```tree\nsrc\n└─ main.rs\n```"),
-        ("two-roots", "```tree\n- a\n- b\n```"),
         ("bare-sibling-roots", "```tree\na\n- b\n```"),
         ("bare-line", "```tree\nsrc\n```"),
         ("no-arrow", "```flow\nただの文\n```"),
